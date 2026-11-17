@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="ne">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>विद्यार्थी मूल्याङ्कन अभिलेख प्रणाली (कक्षा १-५)</title>
+      <!-- ===== PWA Meta Tags ===== -->
+    <meta name="description" content="कक्षा १-५ को विद्यार्थी मूल्याङ्कन अभिलेख प्रणाली">
+    <meta name="theme-color" content="#1d4ed8">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="मूल्याङ्कन">
+    <meta name="application-name" content="मूल्याङ्कन">
+    
+    <!-- PWA Manifest Link -->
+    <link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+    
+    <!-- iOS Splash (optional) -->
+    <link rel="apple-touch-startup-image" href="./icons/icon-512.png">
+  
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { 
+        initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+        collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc, onSnapshot 
+    } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+    async function initApp() {
+        try {
+            // 🔥 Firebase Hosting Magic: यसले आफैँ कुन स्कुलको Firebase हो भनेर Config तान्छ
+            const response = await fetch('/__/firebase/init.json');
+            if (!response.ok) throw new Error("Firebase config fetch failed.");
+            
+            const firebaseConfig = await response.json();
+
+            // Firebase Initialize गर्ने
+            const app = initializeApp(firebaseConfig);
+            const firestoreDB = initializeFirestore(app, {
+                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+            });
+
+            console.log("✅ Firebase initialized automatically for this school's database!");
+
+            window.firestoreDB = firestoreDB;
+            window.fs = { collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc, onSnapshot };
+            window.firebaseReady = true;
+
+        } catch(err) {
+            console.error("Firebase Error: ", err);
+            document.body.innerHTML = "<h2 style='color:red; text-align:center; padding:2rem;'>Database Connection Failed!<br><small>के यो एप Firebase Hosting मा चलिरहेको छ?</small></h2>";
+        }
+    }
+
+    initApp();
+  </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #1d4ed8; --primary-hover: #1e40af;
+            --secondary: #10b981; --secondary-hover: #059669;
+            --danger: #ef4444; --danger-hover: #dc2626;
+            --warning: #f59e0b; --info: #3b82f6;
+            --bg-body: #f3f4f6; --bg-sidebar: #1f2937;
+            --bg-card: #ffffff; --text-main: #111827;
+            --text-muted: #4b5563; --text-light: #f9fafb;
+            --border: #e5e7eb; --sidebar-width: 260px;
+            --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html { font-size: 16px; }
+        body { font-family: var(--font-family); background: var(--bg-body); color: var(--text-main); min-height: 100vh; overflow-x: hidden; }
+
+        #seed-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.85); color: white;
+            z-index: 99999; display: none;
+            align-items: center; justify-content: center;
+            padding: 1rem; text-align: center;
+        }
+        #seed-overlay.active { display: flex; }
+        .seed-box { max-width: 400px; width: 100%; background: #1f2937; padding: 2rem; border-radius: 12px; }
+        .seed-box h2 { margin-bottom: 1rem; }
+        .seed-progress { height: 8px; background: #374151; border-radius: 4px; overflow: hidden; margin: 1rem 0; }
+        .seed-progress-bar { height: 100%; background: var(--secondary); transition: width 0.3s; width: 0%; }
+        .seed-info { font-size: 0.85rem; color: #9ca3af; }
+
+        #login-screen {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+            display: flex; align-items: center; justify-content: center;
+            padding: 1rem; z-index: 9999;
+        }
+        .login-wrapper { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+        .login-box { background: white; border-radius: 16px; padding: 2rem 1.5rem; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        .login-logo { text-align: center; margin-bottom: 1.5rem; }
+        .login-logo .icon { font-size: 3rem; margin-bottom: 0.5rem; }
+        .login-logo h1 { font-size: 1.25rem; color: var(--primary); margin-bottom: 0.25rem; }
+        .login-logo p { font-size: 0.85rem; color: var(--text-muted); margin: 0; }
+        .login-box .form-group { margin-bottom: 1rem; }
+        .login-box .form-group label { display: block; margin-bottom: 0.4rem; font-weight: 500; font-size: 0.9rem; }
+        .login-box .form-control { width: 100%; padding: 0.75rem 1rem; border: 2px solid var(--border); border-radius: 8px; font-size: 1rem; font-family: inherit; }
+        .login-box .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(29,78,216,0.1); }
+        .login-error { background: #fee2e2; color: #b91c1c; padding: 0.75rem; border-radius: 8px; font-size: 0.85rem; margin-bottom: 1rem; display: none; }
+        .login-error.show { display: block; }
+        .login-btn { width: 100%; padding: 0.9rem; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; font-family: inherit; margin-bottom: 1rem; }
+        .login-btn:hover { background: var(--primary-hover); }
+        .pwa-login-install-btn { width: 100%; padding: 0.8rem; background: var(--secondary); color: white; border: none; border-radius: 8px; font-size: 0.95rem; font-weight: 600; cursor: pointer; font-family: inherit; display: none; align-items: center; justify-content: center; gap: 0.5rem; transition: background 0.2s; }
+        .pwa-login-install-btn:hover { background: var(--secondary-hover); }
+        .developer-credit { color: rgba(255, 255, 255, 0.8); font-size: 0.85rem; text-align: center; font-weight: 500; }
+        .developer-credit span { color: #fcd34d; font-weight: bold; }
+
+        #app-container { display: none; }
+        #app-container.active { display: flex; min-height: 100vh; }
+        #mobile-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 199; opacity: 0; transition: opacity 0.3s; }
+        #mobile-overlay.active { display: block; opacity: 1; }
+        #sidebar { width: var(--sidebar-width); background: var(--bg-sidebar); color: var(--text-light); display: flex; flex-direction: column; z-index: 200; position: fixed; top: 0; left: 0; height: 100vh; height: 100dvh; transition: transform 0.3s; }
+        #sidebar .logo-area { padding: 1.25rem; background: rgba(0,0,0,0.2); text-align: center; font-weight: bold; font-size: 1.1rem; border-bottom: 1px solid rgba(255,255,255,0.1); position: relative; }
+        #sidebar .close-btn { display: none; position: absolute; top: 0.75rem; right: 0.75rem; background: rgba(255,255,255,0.1); border: none; color: white; width: 32px; height: 32px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; }
+        #sidebar .user-info { padding: 1rem 1.25rem; background: rgba(0,0,0,0.15); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        #sidebar .user-info .name { font-weight: 600; font-size: 0.95rem; color: white; margin-bottom: 0.15rem; }
+        #sidebar .user-info .role { font-size: 0.75rem; color: #9ca3af; display: inline-block; padding: 0.15rem 0.5rem; background: rgba(255,255,255,0.1); border-radius: 4px; }
+        #sidebar nav { flex: 1; overflow-y: auto; padding: 0.5rem 0; }
+        #sidebar nav a { display: block; padding: 0.85rem 1.25rem; color: #d1d5db; text-decoration: none; transition: all 0.2s; border-left: 4px solid transparent; font-size: 0.95rem; }
+        #sidebar nav a:hover, #sidebar nav a.active { background: rgba(255,255,255,0.1); color: #fff; border-left-color: var(--primary); }
+        #sidebar nav a.logout-link { color: #fca5a5; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 0.5rem; }
+        #main-content { flex: 1; display: flex; flex-direction: column; min-height: 100vh; width: 100%; margin-left: var(--sidebar-width); }
+        header { background: var(--bg-card); padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 50; gap: 0.5rem; }
+        .menu-toggle { display: none; background: var(--primary); color: white; border: none; width: 40px; height: 40px; border-radius: 6px; font-size: 1.3rem; cursor: pointer; }
+        .header-title-area { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; }
+        .header-title-area h2 { font-size: 1rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .header-actions { display: flex; gap: 0.5rem; align-items: center; flex-shrink: 0; }
+        #header-school-name { font-weight: bold; color: var(--primary); font-size: 0.85rem; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none; }
+        .content-area { flex: 1; padding: 1rem; overflow-y: auto; }
+
+        .view-section { display: none; animation: fadeIn 0.3s; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .card { background: var(--bg-card); border-radius: 10px; padding: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1rem; }
+        .card-title { font-size: 1.05rem; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+        .dashboard-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+        .stat-card { background: var(--bg-card); padding: 1rem; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); text-align: center; border-top: 4px solid var(--primary); }
+        .stat-card h3 { font-size: 1.5rem; color: var(--primary); margin: 0; }
+        .stat-card p { margin: 0; color: var(--text-muted); font-size: 0.75rem; }
+        .stat-card.success { border-top-color: var(--secondary); }
+        .stat-card.success h3 { color: var(--secondary); }
+        .stat-card.warning { border-top-color: var(--warning); }
+        .stat-card.warning h3 { color: var(--warning); }
+        .stat-card.danger { border-top-color: var(--danger); }
+        .stat-card.danger h3 { color: var(--danger); }
+
+        .form-group { margin-bottom: 0.85rem; flex: 1; width: 100%; }
+        .form-group label { display: block; margin-bottom: 0.4rem; font-weight: 500; font-size: 0.85rem; }
+        .form-control { width: 100%; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; font-family: inherit; font-size: 0.95rem; background: white; -webkit-appearance: none; }
+        .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(29,78,216,0.1); }
+        .form-control:disabled { background: #f3f4f6; cursor: not-allowed; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+        .checkbox-group { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem; background: #f9fafb; border-radius: 6px; max-height: 200px; overflow-y: auto; }
+        .checkbox-item { display: flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.65rem; background: white; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+        .checkbox-item:hover { border-color: var(--primary); }
+        .checkbox-item input { margin: 0; cursor: pointer; }
+        .checkbox-item.checked { background: #dbeafe; border-color: var(--primary); }
+
+        .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.65rem 1rem; border: none; border-radius: 6px; font-weight: 500; cursor: pointer; transition: all 0.2s; font-family: inherit; font-size: 0.9rem; gap: 0.35rem; min-height: 42px; touch-action: manipulation; }
+        .btn:active { transform: scale(0.97); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-secondary { background: var(--secondary); color: white; }
+        .btn-secondary:hover { background: var(--secondary-hover); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: var(--danger-hover); }
+        .btn-warning { background: var(--warning); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-main); }
+        .btn-outline:hover { background: #f3f4f6; }
+        .btn-sm { padding: 0.35rem 0.6rem; font-size: 0.8rem; min-height: 32px; }
+        .btn-block { width: 100%; }
+        .action-bar { display: flex; justify-content: space-between; align-items: stretch; margin-bottom: 1rem; background: var(--bg-card); padding: 0.85rem; border-radius: 10px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); flex-direction: column; gap: 0.75rem; }
+        .action-bar-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        .excel-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+        .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -1rem; padding: 0 1rem; }
+        table { width: 100%; border-collapse: collapse; background: var(--bg-card); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-size: 0.85rem; }
+        th, td { padding: 0.6rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+        th { background: #f9fafb; font-weight: 600; font-size: 0.8rem; }
+        tr:hover { background: #f9fafb; }
+        .text-center { text-align: center; }
+
+        .badge { padding: 0.2rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; display: inline-block; }
+        .badge-success { background: #d1fae5; color: #065f46; }
+        .badge-warning { background: #fef3c7; color: #92400e; }
+        .badge-danger { background: #fee2e2; color: #b91c1c; }
+        .badge-primary { background: #dbeafe; color: #1e40af; }
+
+        #toast-container { position: fixed; bottom: 20px; right: 20px; left: 20px; z-index: 10000; pointer-events: none; }
+        .toast { background: var(--bg-sidebar); color: white; padding: 0.85rem 1.25rem; border-radius: 6px; margin-top: 0.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1); animation: slideIn 0.3s forwards, fadeOut 0.3s forwards 2.7s; font-size: 0.9rem; }
+        .toast.error { background: var(--danger); }
+        .toast.success { background: var(--secondary); }
+        .toast.warning { background: var(--warning); }
+        .toast.info { background: var(--info); }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+        .hidden { display: none !important; }
+        .flex { display: flex; }
+        .gap-2 { gap: 0.5rem; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .mt-4 { margin-top: 1rem; }
+        .mb-4 { margin-bottom: 1rem; }
+        .w-full { width: 100%; }
+        .bg-gray-50 { background: #f9fafb; }
+        .flex-wrap { flex-wrap: wrap; }
+        .text-muted { color: var(--text-muted); }
+        .ledger-total { background: #fef3c7 !important; font-weight: 700; }
+        .ledger-header { background: #1e40af !important; color: white !important; }
+
+        @media (max-width: 768px) {
+            #sidebar { transform: translateX(-100%); width: 280px; box-shadow: 4px 0 15px rgba(0,0,0,0.2); }
+            #sidebar.open { transform: translateX(0); }
+            #sidebar .close-btn { display: flex; align-items: center; justify-content: center; }
+            #main-content { margin-left: 0; }
+            .menu-toggle { display: flex; align-items: center; justify-content: center; }
+            .content-area { padding: 0.75rem; }
+            header { padding: 0.65rem 0.75rem; }
+            .card { padding: 0.85rem; }
+            .dashboard-grid { gap: 0.5rem; }
+            .stat-card { padding: 0.75rem; }
+            .stat-card h3 { font-size: 1.25rem; }
+            .stat-card p { font-size: 0.7rem; }
+            .btn { padding: 0.6rem 0.85rem; font-size: 0.85rem; }
+            .btn-sm { padding: 0.35rem 0.5rem; font-size: 0.75rem; }
+            h1 { font-size: 1.25rem; }
+            h2 { font-size: 1.1rem; }
+            h3 { font-size: 1rem; }
+            .action-bar-row .btn { flex: 1; min-width: 0; }
+            .form-row { flex-direction: column; gap: 0; }
+            th, td { padding: 0.5rem 0.6rem; font-size: 0.8rem; }
+            .table-container { margin: 0 -0.85rem; padding: 0 0.85rem; }
+            #header-school-name { display: none; }
+            .excel-actions { width: 100%; }
+            .excel-actions .btn { flex: 1; }
+        }
+        @media (max-width: 400px) { .dashboard-grid { grid-template-columns: 1fr; } }
+
+        @media print {
+            #sidebar, header, .action-bar, .no-print, .menu-toggle, #mobile-overlay, #login-screen, #seed-overlay { display: none !important; }
+            #main-content { margin-left: 0; }
+            .content-area { padding: 0; }
+            .card { box-shadow: none; border: none; padding: 0; }
+            body { background: white; color: black; }
+            table { box-shadow: none; border: 1px solid #000; }
+            th, td { border: 1px solid #000; padding: 0.3rem; font-size: 0.7rem; }
+            th { background: #f0f0f0 !important; -webkit-print-color-adjust: exact; }
+            .report-header { text-align: center; margin-bottom: 1.5rem; border-bottom: 2px solid #000; padding-bottom: 1rem; }
+            .signature-area { display: flex; justify-content: space-between; margin-top: 3rem; flex-wrap: wrap; gap: 1rem; }
+            .sig-line { border-top: 1px dashed #000; width: 180px; text-align: center; padding-top: 0.5rem; font-size: 0.9rem; }
+        }
+
+        .access-control-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; padding: 0.75rem; background: #f9fafb; border-radius: 6px; border: 1px solid var(--border); }
+        .access-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.65rem; background: white; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: all 0.15s; }
+        .access-item:hover { border-color: var(--primary); }
+        .access-item input[type="checkbox"] { margin: 0; cursor: pointer; width: 16px; height: 16px; }
+        .access-item:has(input:checked) { background: #dbeafe; border-color: var(--primary); color: var(--primary); font-weight: 500; }
+        @media (max-width: 500px) { .access-control-grid { grid-template-columns: 1fr; } }
+
+        .profile-header { background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%); color: white; padding: 2rem 1.5rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; }
+        .profile-avatar { width: 80px; height: 80px; background: rgba(255,255,255,0.2); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; margin: 0 auto 0.75rem; border: 3px solid rgba(255,255,255,0.4); }
+        .profile-name { font-size: 1.35rem; font-weight: 700; margin-bottom: 0.25rem; }
+        .profile-role { display: inline-block; padding: 0.25rem 0.85rem; background: rgba(255,255,255,0.2); border-radius: 9999px; font-size: 0.85rem; font-weight: 500; }
+        .profile-info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+        .profile-info-item { padding: 0.85rem; background: #f9fafb; border-radius: 8px; border-left: 3px solid var(--primary); }
+        .profile-info-item .label { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; text-transform: uppercase; }
+        .profile-info-item .value { font-size: 0.95rem; font-weight: 600; color: var(--text-main); word-break: break-word; }
+        .profile-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 1rem; }
+        .profile-stat { padding: 1rem; background: white; border-radius: 10px; text-align: center; border: 1px solid var(--border); }
+        .profile-stat .icon { font-size: 1.75rem; margin-bottom: 0.35rem; }
+        .profile-stat .value { font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-bottom: 0.15rem; }
+        .profile-stat .label { font-size: 0.75rem; color: var(--text-muted); }
+        .password-strength { height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; margin-top: 0.35rem; }
+        .password-strength-bar { height: 100%; transition: width 0.3s, background 0.3s; width: 0%; }
+        .password-strength-bar.weak { background: var(--danger); width: 33%; }
+        .password-strength-bar.medium { background: var(--warning); width: 66%; }
+        .password-strength-bar.strong { background: var(--secondary); width: 100%; }
+        .password-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; }
+        .profile-subjects { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+        .profile-subject-badge { padding: 0.35rem 0.65rem; background: #dbeafe; color: #1e40af; border-radius: 6px; font-size: 0.75rem; font-weight: 500; }
+        @media (max-width: 500px) { .profile-info-grid { grid-template-columns: 1fr; } }
+
+        .impersonate-banner { position: fixed; top: 0; left: 0; right: 0; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white; padding: 0.5rem 0.75rem; z-index: 9999; display: none; align-items: center; justify-content: space-between; gap: 0.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.2); font-size: 0.8rem; height: 40px; }
+        .impersonate-banner.active { display: flex; }
+        .impersonate-banner .info { display: flex; align-items: center; gap: 0.35rem; font-weight: 600; font-size: 0.8rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; min-width: 0; }
+        .impersonate-banner .exit-btn { background: white; color: #d97706; border: none; padding: 0.35rem 0.65rem; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.75rem; font-family: inherit; display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
+        body.impersonating header { top: 40px !important; }
+        body.impersonating #main-content { padding-top: 40px; }
+        @media (max-width: 768px) {
+            .impersonate-banner { height: 36px; padding: 0.4rem 0.5rem; font-size: 0.7rem; }
+            .impersonate-banner .info .full-text { display: none; }
+            .impersonate-banner .info .short-text { display: inline; }
+            .impersonate-banner .exit-btn .btn-text { display: none; }
+            body.impersonating header { top: 36px !important; }
+        }
+        @media (min-width: 769px) {
+            .impersonate-banner .info .short-text { display: none; }
+            .impersonate-banner .exit-btn .btn-icon { display: none; }
+        }
+
+        .teacher-view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
+        .teacher-card { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 1rem; text-align: center; transition: all 0.2s; }
+        .teacher-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); border-color: var(--warning); }
+        .teacher-card .avatar { font-size: 2.5rem; margin-bottom: 0.5rem; }
+        .teacher-card .teacher-name { font-weight: 700; font-size: 1rem; margin-bottom: 0.15rem; }
+        .teacher-card .teacher-username { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.75rem; }
+        .teacher-card .teacher-meta { display: flex; align-items: center; justify-content: center; gap: 0.35rem; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.35rem; }
+        .teacher-card .btn-impersonate { width: 100%; margin-top: 0.75rem; padding: 0.5rem; background: var(--warning); color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem; font-family: inherit; }
+        .teacher-card .btn-impersonate:hover { background: #d97706; }
+        
+        .year-tag { display:inline-block; padding:0.25rem 0.5rem; background:var(--primary); color:white; border-radius:4px; font-size:0.8rem; font-weight:bold; margin-right:0.35rem; margin-bottom:0.35rem; }
+    </style>
+</head>
+<body>
+<!-- म्याद सकिँदा देखाउने स्क्रिन -->
+<div id="expiration-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); color:white; z-index:999999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:2rem;">
+    <h1 style="color:#ef4444; font-size:4rem; margin-bottom:1rem;">⚠️</h1>
+    <h2 style="font-size:2rem; margin-bottom:1rem;">तपाईंको म्याद सकियो!</h2>
+    <p style="font-size:1.1rem; color:#d1d5db; max-width:500px;">यस प्रणालीको प्रयोग अवधि समाप्त भएको छ। नयाँ डाटा राख्न वा पुरानो डाटा हेर्न कृपया सेवा नवीकरणको लागि एडमिनलाई सम्पर्क गर्नुहोस्।</p>
+</div>
+
+<!-- Admin को लागि मात्र WhatsApp बटन (नम्बर पूर्ण रूपमा लुकाइएको) -->
+<a id="admin-whatsapp-btn" href="#" onclick="openSupport(event)" style="display:none; position:fixed; bottom:80px; right:20px; background:#25D366; color:white; padding:10px 18px; border-radius:50px; text-decoration:none; font-weight:600; box-shadow:0 4px 10px rgba(0,0,0,0.3); z-index:9999; align-items:center; gap:8px; font-family:var(--font-family);">
+    <span style="font-size:1.2rem;">💬</span> Support
+</a>
+
+<div id="seed-overlay">
+    <div class="seed-box">
+        <h2>⏳ Curriculum तयार हुँदैछ...</h2>
+        <p class="seed-info" id="seed-status">सुरु हुँदैछ...</p>
+        <div class="seed-progress"><div class="seed-progress-bar" id="seed-progress-bar"></div></div>
+        <p class="seed-info" id="seed-count">0 / 0</p>
+        <p class="seed-info" style="margin-top:1rem;color:#fbbf24;">⚠️ यो process चलिरहँदा page बन्द नगर्नुहोस्।</p>
+    </div>
+</div>
+
+<div id="login-screen" style="display:none;">
+    <div class="login-wrapper">
+        <div class="login-box">
+            <div class="login-logo">
+                <div class="icon">📚</div>
+                <h1>विद्यार्थी मूल्याङ्कन प्रणाली</h1>
+                <p>कक्षा १-५</p>
+            </div>
+            <div id="login-error" class="login-error"></div>
+            <form id="login-form">
+                <div class="form-group"><label>👤 प्रयोगकर्ता नाम</label><input type="text" id="login-username" class="form-control" required></div>
+                <div class="form-group"><label>🔒 पासवर्ड</label><input type="password" id="login-password" class="form-control" required></div>
+                <button type="submit" class="login-btn" style="margin-bottom:1rem;">लगइन गर्नुहोस्</button>
+            </form>
+            <button id="pwa-login-install-btn" class="pwa-login-install-btn" onclick="installPWA()">
+                📱 Install App (होम स्क्रिनमा राख्नुहोस्)
+            </button>
+        </div>
+        <div class="developer-credit">
+            Developed by: <span>Chandra Shekhar Kasula</span>
+        </div>
+    </div>
+</div>
+
+<div id="app-container">
+    <div id="impersonate-banner" class="impersonate-banner">
+        <div class="info">
+            <span>👁️</span>
+            <span class="full-text">तपाईं अहिले <b id="imp-teacher-name-full">Teacher</b> को view हेर्दै हुनुहुन्छ</span>
+            <span class="short-text">View: <b id="imp-teacher-name-short">Teacher</b></span>
+        </div>
+        <button class="exit-btn" onclick="exitImpersonate()">
+            <span class="btn-icon">✕</span>
+            <span class="btn-text">✕ Admin मा फर्कनुहोस्</span>
+        </button>
+    </div>
+
+    <div id="mobile-overlay"></div>
+
+    <aside id="sidebar">
+        <div class="logo-area">
+            📚 विद्यार्थी मूल्याङ्कन
+            <button class="close-btn" onclick="closeSidebar()">✕</button>
+        </div>
+        <div class="user-info">
+            <div class="name" id="sb-user-name">प्रयोगकर्ता</div>
+            <span class="role" id="sb-user-role">Role</span>
+        </div>
+        <nav>
+            <a href="#dashboard" class="nav-link active" data-target="dashboard">📊 ड्यासबोर्ड</a>
+            <a href="#students" class="nav-link" data-target="students">👨‍🎓 विद्यार्थी</a>
+            <a href="#assessment" class="nav-link" data-target="assessment">✏️ मूल्याङ्कन</a>
+            <a href="#remedial" class="nav-link" data-target="remedial">🩺 थप सहयोग</a>
+            <a href="#reports" class="nav-link" data-target="reports">📄 प्रतिवेदन</a>
+            <a href="#profile" class="nav-link" data-target="profile">👤 मेरो प्रोफाइल</a>
+            <a href="#mark-ledger" class="nav-link admin-only" data-target="mark-ledger">📋 मार्क लेजर</a>
+            <a href="#users" class="nav-link admin-only" data-target="users">👥 प्रयोगकर्ता</a>
+            <a href="#teacher-view" class="nav-link admin-only" data-target="teacher-view">🔍 शिक्षक View</a>
+            <a href="#subjects" class="nav-link admin-only" data-target="subjects">📚 विषय</a>
+            <a href="#settings" class="nav-link admin-only" data-target="settings">⚙️ सेटिङ</a>
+            <a href="#data-sync" class="nav-link admin-only" data-target="data-sync">💾 ब्याकअप</a>
+            <a href="#" class="logout-link" onclick="logout(event)">🚪 लगआउट</a>
+        </nav>
+    </aside>
+
+    <div id="main-content">
+       <header class="no-print">
+    <div class="header-title-area">
+        <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+        <h2 id="page-title">ड्यासबोर्ड</h2>
+    </div>
+   
+       <div class="header-actions">
+        <span id="header-school-name">विद्यालय</span>
+        
+        <!-- आजको मिति -->
+        <span id="header-current-date" style="font-weight:600; font-size:0.85rem; color:var(--text-main); margin-right:0.5rem;"></span>
+        
+        <!-- नयाँ सत्र छान्ने ड्रपडाउन -->
+        <div style="display:flex; align-items:center; gap:0.3rem; background:var(--secondary); padding:0.2rem 0.5rem; border-radius:6px; color:white;">
+            <span style="font-size:0.8rem; font-weight:600;">सत्र:</span>
+            <select id="header-year-select" style="background:transparent; color:white; border:none; font-weight:bold; outline:none; cursor:pointer; font-family:inherit;">
+                <!-- JavaScript बाट भरिनेछ -->
+            </select>
+        </div>
+        
+        <!-- Install button — mobile मा मात्र देखिने -->
+        <button id="pwa-install-btn" 
+                onclick="installPWA()" 
+                class="btn btn-primary btn-sm"
+                style="display:none;">
+            📱 Install
+        </button>
+    </div>
+</header>
+        <div class="content-area">
+            <!-- DASHBOARD -->
+            <section id="dashboard" class="view-section active">
+                <div class="card bg-gray-50"><p style="margin:0;font-size:0.85rem;" id="welcome-message">स्वागत छ!</p></div>
+                <div class="dashboard-grid">
+                    <div class="stat-card"><h3 id="stat-total-students">०</h3><p>जम्मा विद्यार्थी</p></div>
+                    <div class="stat-card success"><h3 id="stat-total-subjects">०</h3><p>तपाईंको विषय</p></div>
+                    <div class="stat-card warning"><h3 id="stat-assessments">०</h3><p>मूल्याङ्कन रेकर्ड</p></div>
+                    <div class="stat-card danger"><h3 id="stat-remedial">०</h3><p>सहयोग आवश्यक</p></div>
+                </div>
+                <div class="card"><h3 class="card-title">कक्षागत विद्यार्थी विवरण</h3>
+                    <div class="table-container"><table id="dash-class-table"><thead><tr><th>कक्षा</th><th>विद्यार्थी संख्या</th></tr></thead><tbody></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- STUDENTS -->
+            <section id="students" class="view-section">
+                <div class="action-bar">
+                    <div class="action-bar-row">
+                        <select id="filter-stu-grade" class="form-control" style="flex:1;min-width:120px;">
+                            <option value="">सबै कक्षा</option>
+                            <option value="1">कक्षा १</option><option value="2">कक्षा २</option>
+                            <option value="3">कक्षा ३</option><option value="4">कक्षा ४</option>
+                            <option value="5">कक्षा ५</option>
+                        </select>
+                        <input type="text" id="search-student" class="form-control" placeholder="नाम खोज्नुहोस्..." style="flex:2;min-width:150px;">
+                    </div>
+                    <div class="excel-actions">
+                        <button class="btn btn-outline btn-sm" onclick="downloadStudentTemplate()">📥 नमुना</button>
+                        <button class="btn btn-warning btn-sm" onclick="exportStudentsToExcel()">📊 Export</button>
+                        <button class="btn btn-secondary btn-sm" onclick="document.getElementById('student-import-file').click()">📤 Import</button>
+                        <input type="file" id="student-import-file" accept=".csv,.xlsx,.xls" class="hidden">
+                    </div>
+                    <button class="btn btn-primary btn-block" onclick="showStudentForm()">+ नयाँ विद्यार्थी</button>
+                </div>
+                <div id="student-form-card" class="card hidden" style="border:2px solid var(--primary);">
+                    <h3 class="card-title" id="student-form-title">नयाँ विद्यार्थी दर्ता</h3>
+                    <form id="student-form">
+                        <input type="hidden" id="stu-id">
+                        <div class="form-group"><label>विद्यार्थीको पूरा नाम *</label><input type="text" id="stu-name" class="form-control" required></div>
+                        <div class="form-row">
+                            <div class="form-group"><label>रोल नम्बर *</label><input type="number" id="stu-roll" class="form-control" required></div>
+                            <div class="form-group"><label>कक्षा *</label>
+                                <select id="stu-grade" class="form-control" required>
+                                    <option value="1">१</option><option value="2">२</option>
+                                    <option value="3">३</option><option value="4">४</option>
+                                    <option value="5">५</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group"><label>जन्ममिति (B.S.)</label><input type="text" id="stu-dob" class="form-control" placeholder="YYYY-MM-DD"></div>
+                            <div class="form-group"><label>अभिभावकको नाम</label><input type="text" id="stu-guardian" class="form-control"></div>
+                        </div>
+                        <div class="flex gap-2 mt-4">
+                            <button type="submit" class="btn btn-primary" style="flex:1;">सेभ</button>
+                            <button type="button" class="btn btn-outline" onclick="hideStudentForm()" style="flex:1;">रद्द</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table id="students-table"><thead><tr><th>रोल</th><th>नाम</th><th>कक्षा</th><th>कार्य</th></tr></thead><tbody></tbody></table>
+                </div>
+            </section>
+
+            <!-- ASSESSMENT -->
+            <section id="assessment" class="view-section">
+                <div class="card no-print">
+                    <h3 class="card-title">व्यक्तिगत मूल्याङ्कन प्रविष्टि</h3>
+                    <div class="form-group"><label>कक्षा</label>
+                        <select id="ass-grade" class="form-control">
+                            <option value="">-- छान्नुहोस् --</option>
+                            <option value="1">१</option><option value="2">२</option>
+                            <option value="3">३</option><option value="4">४</option>
+                            <option value="5">५</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>विद्यार्थी</label><select id="ass-student" class="form-control" disabled><option value="">--</option></select></div>
+                    <div class="form-group"><label>विषय</label><select id="ass-subject" class="form-control" disabled><option value="">--</option></select></div>
+                </div>
+                <div id="assessment-entry-area" class="hidden">
+                    <div class="card" style="border:2px solid var(--primary);">
+                        <div style="border-bottom:1px solid #eee;padding-bottom:0.75rem;margin-bottom:0.75rem;">
+                            <h3 id="ass-student-name-display" style="color:var(--primary);margin:0;font-size:1rem;">विद्यार्थीको नाम</h3>
+                        </div>
+                        <form id="assessment-form">
+                            <div class="form-group"><label>विषयक्षेत्र (Theme)</label><select id="ass-theme" class="form-control" required><option value="">-- छान्नुहोस् --</option></select></div>
+                            <div class="form-group"><label>सिकाइ उपलब्धि</label><select id="ass-competency" class="form-control" required disabled><option value="">-- पहिला विषयक्षेत्र --</option></select></div>
+                            <div class="form-row">
+                                <div class="form-group"><label>मिति (B.S.)</label><input type="text" id="ass-date" class="form-control" required></div>
+                                <div class="form-group"><label>अवस्था</label>
+                                    <select id="ass-period" class="form-control" required>
+                                        <option value="नियमित">नियमित</option>
+                                        <option value="थप सहायता">थप सहायता</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group"><label>उपलब्धि स्तर</label>
+                                <select id="ass-level" class="form-control" required style="font-weight:bold;">
+                                    <option value="">-- छान्नुहोस् --</option>
+                                    <option value="4">४ - उच्च</option>
+                                    <option value="3">३ - दक्ष</option>
+                                    <option value="2">२ - आधारभूत</option>
+                                    <option value="1">१ - आधारभूतभन्दा कम</option>
+                                </select>
+                            </div>
+                            <div class="form-group"><label>कैफियत</label><input type="text" id="ass-remarks" class="form-control"></div>
+                            <button type="submit" class="btn btn-primary btn-block">सुरक्षित गर्नुहोस्</button>
+                        </form>
+                    </div>
+                    <div class="card mt-4">
+                        <h3 class="card-title">पछिल्लो मूल्याङ्कन अभिलेखहरू</h3>
+                        <div class="table-container"><table id="ass-history-table"><thead><tr><th>मिति</th><th>विवरण</th><th>स्तर</th><th>कार्य</th></tr></thead><tbody></tbody></table></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- REMEDIAL -->
+            <section id="remedial" class="view-section">
+                <div class="action-bar">
+                    <div><h3>थप सिकाइ सहयोग आवश्यक</h3><p class="mb-0 text-muted" style="font-size:0.8rem;">स्तर १ र २ प्राप्त गर्ने विद्यार्थीहरू।</p></div>
+                    <select id="rem-grade-filter" class="form-control">
+                        <option value="">सबै कक्षा</option>
+                        <option value="1">१</option><option value="2">२</option>
+                        <option value="3">३</option><option value="4">४</option>
+                        <option value="5">५</option>
+                    </select>
+                </div>
+                <div class="card">
+                    <div class="table-container"><table id="remedial-table"><thead><tr><th>विद्यार्थी</th><th>विषय/क्षेत्र</th><th>स्तर</th></tr></thead><tbody></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- REPORTS -->
+            <section id="reports" class="view-section">
+                <div class="card no-print">
+                    <h3 class="card-title">प्रतिवेदन तयार गर्नुहोस्</h3>
+                    <div class="form-group"><label>कक्षा</label>
+                        <select id="rep-grade" class="form-control">
+                            <option value="1">१</option><option value="2">२</option>
+                            <option value="3">३</option><option value="4">४</option>
+                            <option value="5">५</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>विद्यार्थी</label><select id="rep-student" class="form-control"><option value="">-- छान्नुहोस् --</option></select></div>
+                    <div class="flex gap-2">
+                        <button class="btn btn-primary" style="flex:1;" onclick="generateReport()">प्रतिवेदन</button>
+                        <button class="btn btn-outline" style="flex:1;" onclick="window.print()">🖨️ प्रिन्ट</button>
+                    </div>
+                </div>
+                <div id="print-area" class="card mt-4" style="min-height:200px;display:none;background:white;color:black;"></div>
+            </section>
+
+            <!-- PROFILE -->
+            <section id="profile" class="view-section">
+                <div class="profile-header">
+                    <div class="profile-avatar" id="profile-avatar">👤</div>
+                    <div class="profile-name" id="profile-display-name">User Name</div>
+                    <span class="profile-role" id="profile-display-role">Teacher</span>
+                </div>
+                <div class="card">
+                    <h3 class="card-title">📋 व्यक्तिगत जानकारी</h3>
+                    <div class="profile-info-grid">
+                        <div class="profile-info-item"><div class="label">पूरा नाम</div><div class="value" id="prof-fullname">--</div></div>
+                        <div class="profile-info-item"><div class="label">Username</div><div class="value" id="prof-username">--</div></div>
+                        <div class="profile-info-item"><div class="label">भूमिका</div><div class="value" id="prof-role">--</div></div>
+                        <div class="profile-info-item"><div class="label">दर्ता मिति</div><div class="value" id="prof-created">--</div></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3 class="card-title">✏️ प्रोफाइल सम्पादन</h3>
+                    <form id="profile-edit-form">
+                        <div class="form-group"><label>पूरा नाम</label><input type="text" id="prof-edit-name" class="form-control" required></div>
+                        <button type="submit" class="btn btn-primary btn-block">नाम अपडेट गर्नुहोस्</button>
+                    </form>
+                </div>
+                <div class="card" style="border-left: 4px solid var(--warning);">
+                    <h3 class="card-title">🔒 पासवर्ड परिवर्तन</h3>
+                    <form id="password-change-form">
+                        <div class="form-group"><label>हालको पासवर्ड *</label><input type="password" id="pwd-current" class="form-control" required></div>
+                        <div class="form-group"><label>नयाँ पासवर्ड *</label><input type="password" id="pwd-new" class="form-control" required>
+                            <div class="password-strength"><div class="password-strength-bar" id="pwd-strength-bar"></div></div>
+                            <div class="password-hint" id="pwd-hint">कम्तीमा ६ अक्षर</div>
+                        </div>
+                        <div class="form-group"><label>नयाँ पासवर्ड पुष्टि *</label><input type="password" id="pwd-confirm" class="form-control" required></div>
+                        <button type="submit" class="btn btn-warning btn-block">🔐 पासवर्ड परिवर्तन गर्नुहोस्</button>
+                    </form>
+                </div>
+                <div id="profile-stats-card" class="card">
+                    <h3 class="card-title">📊 मेरो गतिविधि</h3>
+                    <div class="profile-stats">
+                        <div class="profile-stat"><div class="icon">📝</div><div class="value" id="prof-stat-assessments">0</div><div class="label">मूल्याङ्कन</div></div>
+                        <div class="profile-stat"><div class="icon">👨‍🎓</div><div class="value" id="prof-stat-students">0</div><div class="label">विद्यार्थी</div></div>
+                        <div class="profile-stat"><div class="icon">📚</div><div class="value" id="prof-stat-subjects">0</div><div class="label">विषयहरू</div></div>
+                        <div class="profile-stat"><div class="icon">🏫</div><div class="value" id="prof-stat-classes">0</div><div class="label">कक्षाहरू</div></div>
+                    </div>
+                </div>
+                <div id="profile-subjects-card" class="card"><h3 class="card-title">📚 मेरा विषयहरू</h3><div id="profile-subjects-list" class="profile-subjects"></div></div>
+                <div id="profile-access-card" class="card"><h3 class="card-title">🔐 मेरो पहुँच</h3><div id="profile-access-list"></div></div>
+            </section>
+
+            <!-- MARK LEDGER -->
+            <section id="mark-ledger" class="view-section">
+                <div class="card no-print">
+                    <h3 class="card-title">📋 मार्क लेजर</h3>
+                    <p style="font-size:0.85rem;color:var(--text-muted);"><b>नियम:</b> मूल्याङ्कन गरिएका सिकाइ उपलब्धि × ४ = पूर्णाङ्क।</p>
+                </div>
+                <div class="action-bar">
+                    <select id="ledger-grade" class="form-control">
+                        <option value="1">कक्षा १</option><option value="2">कक्षा २</option>
+                        <option value="3">कक्षा ३</option><option value="4">कक्षा ४</option>
+                        <option value="5">कक्षा ५</option>
+                    </select>
+                    <div class="excel-actions">
+                        <button class="btn btn-warning btn-sm" onclick="exportLedgerToExcel()">📊 Excel</button>
+                        <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ प्रिन्ट</button>
+                    </div>
+                </div>
+                <div class="card"><div class="table-container"><table id="ledger-table"><thead></thead><tbody></tbody></table></div></div>
+                <div id="ledger-summary" class="card hidden"></div>
+            </section>
+
+            <!-- USERS -->
+            <section id="users" class="view-section">
+                <div class="action-bar">
+                    <div><h3>👥 प्रयोगकर्ता व्यवस्थापन</h3><p class="mb-0 text-muted" style="font-size:0.8rem;">शिक्षकहरूलाई विषय र पहुँच तोक्नुहोस्।</p></div>
+                    <div class="action-bar-row"><button class="btn btn-primary" onclick="showUserForm()">+ नयाँ प्रयोगकर्ता</button></div>
+                </div>
+                <div class="excel-actions" style="margin-bottom:1rem;">
+                    <button class="btn btn-outline btn-sm" onclick="downloadUserTemplate()">📥 नमुना</button>
+                    <button class="btn btn-warning btn-sm" onclick="exportUsersToExcel()">📊 Export</button>
+                    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('user-import-file').click()">📤 Import</button>
+                    <input type="file" id="user-import-file" accept=".xlsx,.xls,.csv" class="hidden">
+                </div>
+                <div id="user-form-card" class="card hidden" style="border:2px solid var(--primary);">
+                    <h3 class="card-title" id="user-form-title">नयाँ प्रयोगकर्ता</h3>
+                    <form id="user-form">
+                        <input type="hidden" id="usr-id">
+                        <div class="form-row">
+                            <div class="form-group"><label>पूरा नाम *</label><input type="text" id="usr-fullname" class="form-control" required></div>
+                            <div class="form-group"><label>Username *</label><input type="text" id="usr-username" class="form-control" required></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group"><label>पासवर्ड *</label><input type="text" id="usr-password" class="form-control" required></div>
+                            <div class="form-group"><label>भूमिका</label>
+                                <select id="usr-role" class="form-control" required>
+                                    <option value="user">User (शिक्षक)</option>
+                                    <option value="admin">Admin</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>🔐 पहुँच नियन्त्रण</label>
+                            <div class="access-control-grid">
+                                <label class="access-item"><input type="checkbox" id="acc-dashboard" checked><span>📊 ड्यासबोर्ड</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-students"><span>👨‍🎓 विद्यार्थी</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-assessment" checked><span>✏️ मूल्याङ्कन</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-remedial"><span>🩺 थप सहयोग</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-reports"><span>📄 प्रतिवेदन</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-mark-ledger"><span>📋 मार्क लेजर</span></label>
+                                <label class="access-item"><input type="checkbox" id="acc-subjects"><span>📚 विषय</span></label>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>📚 विषय तोक्नुहोस्</label>
+                            <div id="subject-assignment-container"></div>
+                        </div>
+                        <div class="flex gap-2 mt-4">
+                            <button type="submit" class="btn btn-primary" style="flex:1;">सेभ</button>
+                            <button type="button" class="btn btn-outline" onclick="hideUserForm()" style="flex:1;">रद्द</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="table-container">
+                    <table id="users-table"><thead><tr><th>नाम</th><th>Username</th><th>भूमिका</th><th>विषय</th><th>पहुँच</th><th>कार्य</th></tr></thead><tbody></tbody></table>
+                </div>
+            </section>
+
+            <!-- TEACHER VIEW -->
+            <section id="teacher-view" class="view-section">
+                <div class="card bg-gray-50" style="border-left: 4px solid var(--warning);">
+                    <h3 class="card-title">🔍 शिक्षक View</h3>
+                    <p style="margin:0;font-size:0.9rem;">कुनै पनि शिक्षकको perspective बाट प्रणाली हेर्नुहोस्।</p>
+                </div>
+                <div class="card">
+                    <div class="flex justify-between items-center mb-4" style="flex-wrap:wrap;gap:0.5rem;">
+                        <h3 class="card-title" style="margin:0;">उपलब्ध शिक्षकहरू</h3>
+                        <input type="text" id="search-teacher" class="form-control" placeholder="🔍 खोज्नुहोस्..." style="max-width:250px;font-size:0.85rem;">
+                    </div>
+                    <div id="teacher-view-grid" class="teacher-view-grid"></div>
+                </div>
+            </section>
+
+            <!-- SUBJECTS -->
+            <section id="subjects" class="view-section">
+                <div class="card bg-gray-50"><p style="margin:0;font-size:0.85rem;"><b>मार्गदर्शन २०८३:</b> सबै विषय र सिकाइ उपलब्धिहरू पूर्वनिर्धारित छन्।</p></div>
+                <div class="action-bar">
+                    <select id="filter-sub-grade" class="form-control" style="max-width: 120px;">
+                        <option value="1">कक्षा १</option><option value="2">कक्षा २</option>
+                        <option value="3">कक्षा ३</option><option value="4">कक्षा ४</option>
+                        <option value="5">कक्षा ५</option>
+                    </select>
+                    <div class="excel-actions">
+                        <button class="btn btn-primary btn-sm" onclick="exportCompetenciesToExcel()">📊 Export</button>
+                        
+                        <!-- Developer Lock Button -->
+                        <button id="dev-lock-btn" class="btn btn-outline btn-sm" onclick="toggleDevMode()" title="Developer Tools">🔒 लक</button>
+                        
+                        <!-- यी बटनहरू लक खुलेपछि मात्र देखिन्छन् -->
+                        <div id="dev-actions" style="display:none; gap:0.5rem; flex-wrap:wrap;">
+                            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('competency-import-file').click()">📤 Import</button>
+                            <input type="file" id="competency-import-file" accept=".xlsx,.xls,.csv" class="hidden">
+                            <button class="btn btn-outline btn-sm" onclick="downloadCompetencyTemplate()">📥 नमुना</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteAllSubjectsForGrade()">🗑️ सबै मेटाउनुहोस्</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="subjects-container"></div>
+            </section>
+
+            <!-- SETTINGS -->
+            <section id="settings" class="view-section">
+                <div id="expiry-info-card" class="card admin-only" style="display:none; margin-bottom:1rem;"></div>
+                <div class="card">
+                    <h3 class="card-title">⚙️ विद्यालय सेटिङ (सत्र व्यवस्थापन)</h3>
+                    <form id="settings-form">
+                        <div class="form-group"><label>विद्यालयको नाम</label><input type="text" id="set-school-name" class="form-control" required></div>
+                        <div class="form-group"><label>ठेगाना</label><input type="text" id="set-address" class="form-control" required></div>
+                        <div class="form-group"><label>प्रधानाध्यापकको नाम</label><input type="text" id="set-hm-name" class="form-control"></div>
+                        
+                        <!-- शैक्षिक सत्र थप्ने नयाँ व्यवस्था (बटन सहित) -->
+                        <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-top:1.5rem; margin-bottom:1.5rem; background:#f9fafb;">
+                            <h4 style="margin-top:0; margin-bottom:0.5rem; font-size:0.95rem;">शैक्षिक सत्र (Session) व्यवस्थापन</h4>
+                            <div id="available-years-display" style="margin-bottom:1rem;">
+                                <!-- वर्षका ट्यागहरू यहाँ आउनेछन् -->
+                            </div>
+                            <div class="form-row" style="align-items: flex-end;">
+                                <div class="form-group" style="margin-bottom:0; flex:2;">
+                                    <label>नयाँ शैक्षिक सत्र (जस्तै: २०८४)</label>
+                                    <input type="text" id="new-year-input" class="form-control" placeholder="नयाँ वर्ष लेख्नुहोस्">
+                                </div>
+                                <button type="button" class="btn btn-secondary" onclick="addNewYear()" style="flex:1; min-width:120px;">+ सत्र थप्नुहोस्</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-block">सुरक्षित गर्नुहोस्</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- DATA BACKUP -->
+            <section id="data-sync" class="view-section">
+                <div class="card">
+                    <h3 class="card-title" style="color:var(--primary);">💾 ब्याकअप</h3>
+                    <button class="btn btn-primary btn-block mt-4" onclick="exportData()">📥 डाउनलोड</button>
+                </div>
+                <div class="card" style="border:2px solid var(--danger);">
+                    <h3 class="card-title" style="color:var(--danger);">📤 रिस्टोर</h3>
+                    <p style="font-size:0.85rem;"><b>सावधान:</b> हालको डाटा मेटिन्छ।</p>
+                    <input type="file" id="import-file" accept=".json" class="form-control mt-4 mb-4">
+                    <button class="btn btn-danger btn-block" onclick="importData()">रिस्टोर</button>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div id="toast-container"></div>
+
+<!-- छुट्टै बनाइएको curriculum.js फाइल यहाँ लोड गर्ने -->
+<script src="./curriculum.js"></script>
+
+<script>
+// ============================================================
+// GLOBAL VARIABLES (MULTI-YEAR SUPPORT)
+// ============================================================
+let currentUser = null;
+let impersonating = false;
+let originalAdmin = null;
+let currentSubjectComps = [];
+let currentSubGrade = '4';
+let CURRENT_CURRICULUM_VERSION = 'v5.0';
+
+let currentAcademicYear = '२०८३'; 
+let availableYearsList = ['२०८३'];
+
+function genId() {
+    return '_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
+}
+function showToast(message, type = 'success') {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 3000);
+}
+
+function matchYear(item) {
+    const itemYear = item.year || '२०८३'; 
+    return itemYear === currentAcademicYear;
+}
+
+// Support Button JavaScript (Database bata number tanne)
+async function openSupport(e) {
+    e.preventDefault();
+    if (currentUser && currentUser.role === 'admin') {
+        try {
+            const settings = await dbOp('readonly', 'settings', 'getAll');
+            const phoneSetting = settings.find(s => s.key === 'supportPhone');
+            if (phoneSetting && phoneSetting.value) {
+                window.open("https://wa.me/" + phoneSetting.value + "?text=Hello,%20I%20need%20support%20for%20CAS%20System", "_blank");
+            } else {
+                showToast("सपोर्ट नम्बर डाटाबेसमा भेटिएन।", "error");
+            }
+        } catch (err) {
+            showToast("सिस्टम त्रुटि: " + err.message, "error");
+        }
+    } else {
+        alert("तपाईंलाई यो सुविधा प्रयोग गर्ने अनुमति छैन।");
+    }
+}
+
+// ============================================================
+// DATA OPERATIONS
+// ============================================================
+const dbOp = async (mode, store, op, data = null) => {
+    while(!window.firebaseReady) await new Promise(r => setTimeout(r, 50));
+    if(mode === 'readwrite') await new Promise(r => setTimeout(r, 25));
+    
+    const { collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc } = window.fs;
+    const db = window.firestoreDB;
+    
+    try {
+        if(mode === 'readonly' && op === 'getAll') {
+            const snap = await getDocs(collection(db, store));
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+        if(mode === 'readonly' && op === 'get') {
+            const snap = await getDoc(doc(db, store, data));
+            return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        }
+        if(mode === 'readonly' && op === 'indexGetAll') {
+            const q = query(collection(db, store), where(data.indexName, '==', data.value));
+            const snap = await getDocs(q);
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+        if(mode === 'readwrite' && (op === 'add' || op === 'put')) {
+            if(!data.id) data.id = '_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36);
+            await setDoc(doc(db, store, data.id), data);
+            return data;
+        }
+        if(mode === 'readwrite' && op === 'delete') {
+            await deleteDoc(doc(db, store, data));
+            return true;
+        }
+        if(mode === 'readwrite' && op === 'clear') {
+            const snap = await getDocs(collection(db, store));
+            for(const d of snap.docs) await deleteDoc(doc(db, store, d.id));
+            return true;
+        }
+    } catch(err) { 
+        console.error('Firestore error:', err); 
+        if(err.code === 'permission-denied' || (err.message && err.message.toLowerCase().includes('permission'))) {
+            document.getElementById('expiration-overlay').style.display = 'flex';
+            document.getElementById('app-container').style.display = 'none';
+        }
+        throw err; 
+    }
+};
+
+// ============================================================
+// AD → BS DATE CONVERTER (Offline)
+// ============================================================
+const BS_CALENDAR = {    
+    2080: [31,32,31,32,31,30,30,30,29,30,29,31], 2081: [31,31,32,31,31,31,30,29,30,29,30,30],
+    2082: [31,31,32,31,31,31,30,29,30,29,30,30], 2083: [31,31,32,31,31,31,30,29,30,29,30,30],
+    2084: [31,32,31,32,31,30,30,30,29,30,29,31], 2085: [31,31,32,31,31,31,30,29,30,29,30,30],
+    2086: [31,32,31,32,31,30,30,30,29,30,29,31], 2087: [31,32,31,32,31,30,30,30,29,30,29,31],
+    2088: [31,31,32,31,31,31,30,29,30,29,30,30], 2089: [31,32,31,32,31,30,30,30,29,30,29,31],
+    2090: [31,32,31,32,31,30,30,30,29,30,29,31]
+};
+const BS_EPOCH = new Date(2024, 3, 14); 
+
+function adToBS(adDate) {
+    const ad = adDate ? new Date(adDate) : new Date();
+    ad.setHours(0, 0, 0, 0);
+    const daysDiff = Math.floor((ad - BS_EPOCH) / (1000 * 60 * 60 * 24));
+    let year = 2081, month = 0, day = 1;
+    let remaining = daysDiff;
+    if (remaining >= 0) {
+        while (true) {
+            const monthDays = BS_CALENDAR[year]?.[month] || 30;
+            if (remaining < monthDays) { day = remaining + 1; break; }
+            remaining -= monthDays; month++;
+            if (month > 11) { month = 0; year++; }
+            if (year > 2090) break;
+        }
+    } else {
+        remaining = -daysDiff;
+        while (remaining > 0) {
+            month--;
+            if (month < 0) { month = 11; year--; }
+            const monthDays = BS_CALENDAR[year]?.[month] || 30;
+            if (remaining <= monthDays) { day = monthDays - remaining + 1; break; }
+            remaining -= monthDays;
+            if (year < 2080) break;
+        }
+    }
+    return { year, month: month + 1, day, formatted: `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` };
+}
+
+// ============================================================
+// SEED CURRICULUM
+// ============================================================
+const makeSafeId = (text) => text.replace(/[()\/\s+]/g, '_');
+
+async function seedCurriculum() {
+    const settings = await dbOp('readonly', 'settings', 'getAll');
+    const versionSetting = settings.find(s => s.key === 'curriculumVersion');
+    if(versionSetting && versionSetting.value === CURRENT_CURRICULUM_VERSION) return;
+    
+    document.getElementById('seed-overlay').classList.add('active');
+    const oldSubs = await dbOp('readonly', 'subjects', 'getAll');
+    const oldComps = await dbOp('readonly', 'competencies', 'getAll');
+    
+    for(const s of oldSubs) await dbOp('readwrite', 'subjects', 'delete', s.id);
+    for(const c of oldComps) await dbOp('readwrite', 'competencies', 'delete', c.id);
+    
+    if(settings.length === 0) {
+        await dbOp('readwrite', 'settings', 'put', {id: 'setting_schoolName', key: 'schoolName', value: 'श्री नमूना विद्यालय'});
+        await dbOp('readwrite', 'settings', 'put', {id: 'setting_availableYears', key: 'availableYears', value: '२०८३'});
+        await dbOp('readwrite', 'settings', 'put', {id: 'setting_address', key: 'address', value: 'नेपाल'});
+        // WhatsApp नम्बर डाटाबेसमा सेभ गर्ने
+        await dbOp('readwrite', 'settings', 'put', {id: 'setting_supportPhone', key: 'supportPhone', value: '9779705058885'});
+    }
+    
+    for(const grade in FULL_CURRICULUM) {
+        for(const subName in FULL_CURRICULUM[grade]) {
+            const safeSubName = makeSafeId(subName);
+            const subId = 'sub_g' + grade + '_' + safeSubName;
+            await dbOp('readwrite', 'subjects', 'put', {id: subId, grade, name: subName});
+            
+            for(const theme in FULL_CURRICULUM[grade][subName]) {
+                const compList = FULL_CURRICULUM[grade][subName][theme];
+                let cIndex = 1;
+                const safeTheme = makeSafeId(theme);
+                for(const desc of compList) {
+                    const compId = subId + '_t_' + safeTheme + '_c' + cIndex;
+                    await dbOp('readwrite', 'competencies', 'put', { id: compId, subjectId: subId, theme, description: desc });
+                    cIndex++;
+                }
+            }
+        }
+    }
+    await dbOp('readwrite', 'settings', 'put', { id: 'setting_cv', key: 'curriculumVersion', value: CURRENT_CURRICULUM_VERSION });
+    document.getElementById('seed-overlay').classList.remove('active');
+}
+
+// ============================================================
+// AUTHENTICATION
+// ============================================================
+async function hashPassword(pwd) {
+    let hash = 0; const str = 'nepal_salt_' + pwd;
+    for(let i = 0; i < str.length; i++) { hash = ((hash << 5) - hash) + str.charCodeAt(i); hash = hash & hash; }
+    return 'h_' + Math.abs(hash).toString(36);
+}
+async function createDefaultAdmin() {
+    const users = await dbOp('readonly', 'users', 'getAll');
+    if(users.length === 0) {
+        await dbOp('readwrite', 'users', 'put', {
+            id: genId(), fullname: 'प्रधानाध्यापक', username: 'admin',
+            password: await hashPassword('admin123'), role: 'admin', subjects: [],
+            access: { dashboard: true, assessment: true }, createdAt: Date.now()
+        });
+    }
+}
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('login-username').value.trim();
+    const password = document.getElementById('login-password').value;
+    const errDiv = document.getElementById('login-error');
+    try {
+        const users = await dbOp('readonly', 'users', 'getAll');
+        const pwdHash = await hashPassword(password);
+        const user = users.find(u => u.username === username && u.password === pwdHash);
+        if(!user) { errDiv.textContent = '❌ गलत username वा password'; errDiv.classList.add('show'); return; }
+        errDiv.classList.remove('show'); currentUser = user; sessionStorage.setItem('currentUserId', user.id);
+        await enterApp();
+    } catch(err) { errDiv.textContent = '❌ त्रुटि: ' + err.message; errDiv.classList.add('show'); }
+});
+function logout(e) {
+    if(e) e.preventDefault(); if(!confirm('लगआउट गर्न पक्का हो?')) return;
+    currentUser = null; sessionStorage.removeItem('currentUserId');
+    document.getElementById('app-container').classList.remove('active'); document.getElementById('login-screen').style.display = 'flex';
+    document.getElementById('login-form').reset(); document.getElementById('login-error').classList.remove('show');
+}
+function hasAccessToSubject(subjectId, grade) {
+    if(!currentUser) return false; if(currentUser.role === 'admin') return true;
+    if(!currentUser.subjects || currentUser.subjects.length === 0) return false;
+    return currentUser.subjects.some(s => s.grade === grade && s.subjectId === subjectId);
+}
+function getAllowedGrades() {
+    if(!currentUser) return []; if(currentUser.role === 'admin') return ['1','2','3','4','5'];
+    const grades = new Set(); (currentUser.subjects || []).forEach(s => grades.add(s.grade)); return Array.from(grades).sort();
+}
+function getAllowedSubjectsForGrade(grade) {
+    if(!currentUser) return []; if(currentUser.role === 'admin') return null;
+    return (currentUser.subjects || []).filter(s => s.grade === grade).map(s => s.subjectId);
+}
+function hasAccessTo(section) {
+    if(!currentUser) return false; if(currentUser.role === 'admin') return true;
+    const access = currentUser.access || {};
+    if(section === 'dashboard' || section === 'assessment') return access[section] !== false;
+    return access[section] === true;
+}
+
+async function enterApp() {
+    if(!currentUser) return;
+    impersonating = false; originalAdmin = null;
+    document.getElementById('impersonate-banner').classList.remove('active'); document.body.classList.remove('impersonating');
+    document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-container').classList.add('active');
+    document.getElementById('sb-user-name').textContent = currentUser.fullname;
+    document.getElementById('sb-user-role').textContent = currentUser.role === 'admin' ? '👑 Admin' : '👨‍🏫 Teacher';
+    if(currentUser.role === 'admin') { document.getElementById('admin-whatsapp-btn').style.display = 'flex'; } 
+    else { document.getElementById('admin-whatsapp-btn').style.display = 'none'; }
+    document.querySelectorAll('.nav-link').forEach(el => {
+        const target = el.getAttribute('data-target');
+        if(currentUser.role === 'admin') { el.style.display = 'block'; } 
+        else {
+            if(target === 'users' || target === 'settings' || target === 'data-sync' || target === 'teacher-view') { el.style.display = 'none'; } 
+            else if(target === 'dashboard' || target === 'assessment' || target === 'profile') { el.style.display = 'block'; } 
+            else { el.style.display = hasAccessTo(target) ? 'block' : 'none'; }
+        }
+    });
+    document.querySelectorAll('.admin-only').forEach(el => { el.style.display = currentUser.role === 'admin' ? 'block' : 'none'; });
+    document.getElementById('welcome-message').innerHTML = `स्वागत छ, <b>${currentUser.fullname}</b>!`;
+    try { await loadSettings(); await renderDashboard(); } catch(err) { console.error('❌ Error:', err); }
+    const lastView = sessionStorage.getItem('lastView') || 'dashboard';
+    try { await navigateTo(lastView); } catch(err) { await navigateTo('dashboard'); }
+}
+
+// ============================================================
+// SETTINGS & SESSION MANAGEMENT
+// ============================================================
+async function loadSettings() {
+    const settings = await dbOp('readonly', 'settings', 'getAll');
+    const obj = {}; settings.forEach(s => obj[s.key] = s.value);
+    
+    if(obj.schoolName) { document.getElementById('set-school-name').value = obj.schoolName; document.getElementById('header-school-name').textContent = obj.schoolName; }
+    if(obj.address) document.getElementById('set-address').value = obj.address;
+    if(obj.hmName) document.getElementById('set-hm-name').value = obj.hmName;
+
+    if(obj.availableYears) { availableYearsList = obj.availableYears.split(',').map(y => y.trim()); } 
+    else { availableYearsList = ['२०८३']; }
+    
+    renderAvailableYears(); // वर्षको ब्याज देखाउने
+    updateHeaderDropdown(); // हेडर अपडेट गर्ने
+
+    const savedYear = sessionStorage.getItem('currentAcademicYear');
+    if (savedYear && availableYearsList.includes(savedYear)) { currentAcademicYear = savedYear; } 
+    else { currentAcademicYear = availableYearsList[availableYearsList.length - 1]; }
+    document.getElementById('header-year-select').value = currentAcademicYear;
+
+    const siteConfig = window.SITE_CONFIG;
+    if (currentUser && currentUser.role === 'admin' && siteConfig && siteConfig.expiryDate) {
+        const expDiv = document.getElementById('expiry-info-card'); expDiv.style.display = 'block';
+        const expDate = new Date(siteConfig.expiryDate); const diffDays = Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
+        if (diffDays <= 30 && diffDays > 0) {
+            expDiv.style.borderLeft = '4px solid var(--danger)'; expDiv.style.backgroundColor = '#fee2e2';
+            expDiv.innerHTML = `<h3 class="card-title" style="color:var(--danger); margin-bottom:0.5rem;">⚠️ म्याद सकिन लाग्दैछ!</h3><p style="margin:0; font-size:0.9rem; color:#b91c1c;">तपाईंको विद्यालयको प्रणालीको म्याद सकिन <b>मात्र ${diffDays} दिन</b> बाँकी छ (मिति: ${siteConfig.expiryDate})। <br>सेवा निरन्तर गर्न कृपया Renew को लागि Support मा सम्पर्क गर्नुहोला।</p>`;
+        } else if (diffDays > 30) {
+            expDiv.style.borderLeft = '4px solid var(--secondary)'; expDiv.style.backgroundColor = '#f0fdf4';
+            expDiv.innerHTML = `<h3 class="card-title" style="color:var(--secondary); margin-bottom:0.5rem;">✅ प्रणाली सक्रिय छ</h3><p style="margin:0; font-size:0.9rem; color:#065f46;">तपाईंको विद्यालयको म्याद सकिन <b>${diffDays} दिन</b> बाँकी छ (मिति: ${siteConfig.expiryDate})।</p>`;
+        } else {
+            expDiv.style.borderLeft = '4px solid var(--danger)'; expDiv.style.backgroundColor = '#fee2e2';
+            expDiv.innerHTML = `<h3 class="card-title" style="color:var(--danger); margin-bottom:0.5rem;">❌ म्याद समाप्त भयो!</h3><p style="margin:0; font-size:0.9rem; color:#b91c1c;">म्याद समाप्त भइसकेको छ। कृपया तुरुन्त Renew को लागि Support मा सम्पर्क गर्नुहोस्।</p>`;
+        }
+    }
+}
+
+function renderAvailableYears() {
+    const container = document.getElementById('available-years-display');
+    container.innerHTML = availableYearsList.map(y => `<span class="year-tag">${y}</span>`).join('');
+}
+
+function updateHeaderDropdown() {
+    const yearSelect = document.getElementById('header-year-select');
+    yearSelect.innerHTML = availableYearsList.map(y => `<option value="${y}">${y}</option>`).join('');
+}
+
+// नयाँ शैक्षिक सत्र थप्ने लजिक
+async function addNewYear() {
+    const input = document.getElementById('new-year-input');
+    const newYear = input.value.trim();
+    if(!newYear) { showToast("कृपया नयाँ वर्ष टाइप गर्नुहोस्।", "warning"); return; }
+    if(availableYearsList.includes(newYear)) { showToast("यो वर्ष पहिले नै थपिएको छ।", "warning"); return; }
+    
+    // लिस्टमा जोड्ने
+    availableYearsList.push(newYear);
+    const newYearsString = availableYearsList.join(',');
+    
+    // डाटाबेसमा सेभ गर्ने
+    const existing = await dbOp('readonly', 'settings', 'getAll');
+    const matches = existing.filter(s => s.key === 'availableYears');
+    if(matches.length > 0) {
+        await dbOp('readwrite', 'settings', 'put', { id: matches[0].id, key: 'availableYears', value: newYearsString });
+    } else {
+        await dbOp('readwrite', 'settings', 'put', { id: 'setting_availableYears', key: 'availableYears', value: newYearsString });
+    }
+    
+    input.value = '';
+    renderAvailableYears();
+    updateHeaderDropdown();
+    showToast(`सत्र ${newYear} सफलतापूर्वक थपियो।`, "success");
+}
+
+document.getElementById('header-year-select').addEventListener('change', async (e) => {
+    currentAcademicYear = e.target.value; sessionStorage.setItem('currentAcademicYear', currentAcademicYear);
+    showToast(`शैक्षिक सत्र ${currentAcademicYear} लागू भयो`, 'info');
+    const activeSection = document.querySelector('.view-section.active');
+    if(activeSection) { await navigateTo(activeSection.id); }
+});
+
+document.getElementById('settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const keys = ['schoolName', 'address', 'hmName'];
+    const values = [
+        document.getElementById('set-school-name').value,
+        document.getElementById('set-address').value,
+        document.getElementById('set-hm-name').value
+    ];
+    const existing = await dbOp('readonly', 'settings', 'getAll');
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i]; const value = values[i]; const matches = existing.filter(s => s.key === key);
+        if (matches.length > 0) {
+            await dbOp('readwrite', 'settings', 'put', { id: matches[0].id, key: key, value: value });
+            for (let j = 1; j < matches.length; j++) await dbOp('readwrite', 'settings', 'delete', matches[j].id);
+        } else { await dbOp('readwrite', 'settings', 'put', { id: 'setting_' + key, key: key, value: value }); }
+    }
+    showToast('✅ सेटिङ सुरक्षित गरियो'); await loadSettings(); await navigateTo('dashboard');
+});
+
+function toggleSidebar() { document.getElementById('sidebar').classList.add('open'); document.getElementById('mobile-overlay').classList.add('active'); }
+function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('mobile-overlay').classList.remove('active'); }
+
+async function navigateTo(viewId) {
+    document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+    const target = document.getElementById(viewId); if(!target) return;
+    target.classList.add('active');
+    const link = document.querySelector(`.nav-link[data-target="${viewId}"]`);
+    if(link) { link.classList.add('active'); document.getElementById('page-title').textContent = link.textContent.trim(); }
+    if(window.innerWidth <= 768) closeSidebar(); sessionStorage.setItem('lastView', viewId);
+    
+    if(viewId === 'dashboard') await renderDashboard();
+    if(viewId === 'students') await renderStudents();
+    if(viewId === 'assessment') resetAssessmentForm();
+    if(viewId === 'remedial') await renderRemedial();
+    if(viewId === 'reports') document.getElementById('rep-grade').dispatchEvent(new Event('change'));
+    if(viewId === 'mark-ledger') await renderMarkLedger();
+    if(viewId === 'users') await renderUsers();
+    if(viewId === 'teacher-view') await renderTeacherView();
+    if(viewId === 'subjects') await renderSubjects();
+    if(viewId === 'profile') await renderProfile();
+}
+
+// ============================================================
+// TEACHER VIEW & IMPERSONATION
+// ============================================================
+async function renderTeacherView() {
+    const container = document.getElementById('teacher-view-grid'); if(!container) return; container.innerHTML = '<p class="text-center text-muted">लोड हुँदैछ...</p>';
+    const users = await dbOp('readonly', 'users', 'getAll'); const teachers = users.filter(u => u.role === 'user');
+    if(teachers.length === 0) { container.innerHTML = `<div class="card text-center" style="grid-column:1/-1;"><p style="color:var(--text-muted);margin:0.5rem 0;">कुनै शिक्षक छैन।</p><button class="btn btn-primary" onclick="navigateTo('users')">+ शिक्षक बनाउनुहोस्</button></div>`; return; }
+    const searchTerm = document.getElementById('search-teacher')?.value.toLowerCase() || '';
+    const filtered = teachers.filter(t => t.fullname.toLowerCase().includes(searchTerm) || t.username.toLowerCase().includes(searchTerm));
+    if(filtered.length === 0) { container.innerHTML = `<div class="card text-center" style="grid-column:1/-1;"><p>कुनै शिक्षक भेटिएन।</p></div>`; return; }
+    container.innerHTML = '';
+    filtered.forEach(t => {
+        const subCount = (t.subjects || []).length; const accessCount = Object.values(t.access || {}).filter(v => v === true).length;
+        const grades = [...new Set((t.subjects || []).map(s => s.grade))].sort(); const gradeText = grades.length > 0 ? grades.join(', ') : 'कुनै छैन';
+        container.innerHTML += `<div class="teacher-card"><div class="avatar">👨‍🏫</div><div class="teacher-name">${t.fullname}</div><div class="teacher-username">@${t.username}</div><div class="teacher-meta"><span>📚</span><span>${subCount} विषय</span></div><div class="teacher-meta"><span>🏫</span><span>कक्षा: ${gradeText}</span></div><div class="teacher-meta"><span>🔐</span><span>${accessCount} पहुँच</span></div><button class="btn-impersonate" onclick="startImpersonate('${t.id}')">👁️ यो शिक्षकको view हेर्नुहोस्</button></div>`;
+    });
+}
+async function startImpersonate(userId) {
+    if(!currentUser || currentUser.role !== 'admin') return; originalAdmin = { ...currentUser };
+    const users = await dbOp('readonly', 'users', 'getAll'); const teacher = users.find(u => u.id === userId); if(!teacher) return;
+    currentUser = teacher; impersonating = true;
+    document.getElementById('impersonate-banner').classList.add('active'); document.getElementById('imp-teacher-name-full').textContent = teacher.fullname; document.getElementById('imp-teacher-name-short').textContent = teacher.fullname; document.body.classList.add('impersonating'); document.getElementById('sb-user-name').textContent = teacher.fullname; document.getElementById('sb-user-role').textContent = '👨‍🏫 Teacher View';
+    document.querySelectorAll('.admin-only').forEach(el => { el.style.display = 'none'; });
+    document.querySelectorAll('.nav-link').forEach(el => {
+        const target = el.getAttribute('data-target'); if(el.classList.contains('admin-only')) return;
+        if(target === 'dashboard' || target === 'assessment' || target === 'profile') { el.style.display = 'block'; } else if(target === 'teacher-view') { el.style.display = 'none'; } else { el.style.display = hasAccessTo(target) ? 'block' : 'none'; }
+    });
+    await renderDashboard(); await navigateTo('dashboard'); showToast(`अब ${teacher.fullname} को view हेर्दै`, 'info');
+}
+function exitImpersonate() {
+    if(!impersonating) return; if(!confirm('Teacher view बन्द गरी Admin मा फर्कनुहोस्?')) return;
+    if(originalAdmin) currentUser = originalAdmin; impersonating = false; originalAdmin = null;
+    document.getElementById('impersonate-banner').classList.remove('active'); document.body.classList.remove('impersonating'); document.getElementById('sb-user-name').textContent = currentUser.fullname; document.getElementById('sb-user-role').textContent = '👑 Admin';
+    document.querySelectorAll('.admin-only').forEach(el => { el.style.display = 'block'; }); document.querySelectorAll('.nav-link').forEach(el => { el.style.display = 'block'; });
+    renderDashboard(); navigateTo('dashboard'); showToast('✅ Admin मा फर्कियो', 'success');
+}
+
+// ============================================================
+// DASHBOARD
+// ============================================================
+async function renderDashboard() {
+    let students = await dbOp('readonly', 'students', 'getAll'); students = students.filter(matchYear);
+    const subjects = await dbOp('readonly', 'subjects', 'getAll');
+    let assessments = await dbOp('readonly', 'assessments', 'getAll'); assessments = assessments.filter(matchYear);
+    let mySubjects = subjects; let myAssessments = assessments;
+    if(currentUser.role !== 'admin') { const allowedGrades = getAllowedGrades(); mySubjects = subjects.filter(s => allowedGrades.includes(s.grade) && hasAccessToSubject(s.id, s.grade)); const ids = mySubjects.map(s => s.id); myAssessments = assessments.filter(a => ids.includes(a.subjectId)); }
+    document.getElementById('stat-total-students').textContent = students.length; document.getElementById('stat-total-subjects').textContent = mySubjects.length; document.getElementById('stat-assessments').textContent = myAssessments.length; document.getElementById('stat-remedial').textContent = myAssessments.filter(a => a.level == '1' || a.level == '2').length;
+    const cc = {1:0, 2:0, 3:0, 4:0, 5:0}; students.forEach(s => { if(cc[s.grade] !== undefined) cc[s.grade]++; });
+    const tbody = document.querySelector('#dash-class-table tbody'); tbody.innerHTML = '';
+    for(let i = 1; i <= 5; i++) { tbody.innerHTML += `<tr><td>कक्षा ${i}</td><td>${cc[i]}</td></tr>`; }
+}
+
+// ============================================================
+// STUDENTS 
+// ============================================================
+function showStudentForm() { const card = document.getElementById('student-form-card'); card.classList.remove('hidden'); document.getElementById('student-form').reset(); document.getElementById('stu-id').value = ''; card.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+function hideStudentForm() { document.getElementById('student-form-card').classList.add('hidden'); }
+document.getElementById('student-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const stu = { id: document.getElementById('stu-id').value || genId(), name: document.getElementById('stu-name').value, roll: document.getElementById('stu-roll').value, grade: document.getElementById('stu-grade').value, dob: document.getElementById('stu-dob').value, guardian: document.getElementById('stu-guardian').value, year: currentAcademicYear };
+    await dbOp('readwrite', 'students', 'put', stu); showToast('विद्यार्थी सुरक्षित'); hideStudentForm(); renderStudents(); renderDashboard();
+});
+async function renderStudents() {
+    const fg = document.getElementById('filter-stu-grade').value; const search = document.getElementById('search-student').value.toLowerCase();
+    let students = await dbOp('readonly', 'students', 'getAll'); students = students.filter(matchYear);
+    const allowedGrades = getAllowedGrades(); students = students.filter(s => allowedGrades.includes(s.grade));
+    if(fg) students = students.filter(s => s.grade === fg); if(search) students = students.filter(s => s.name.toLowerCase().includes(search));
+    students.sort((a,b) => (a.grade - b.grade) || (parseInt(a.roll) - parseInt(b.roll)));
+    const tb = document.querySelector('#students-table tbody'); tb.innerHTML = '';
+    if(students.length === 0) { tb.innerHTML = '<tr><td colspan="4" class="text-center text-muted">कुनै विद्यार्थी छैन</td></tr>'; return; }
+    students.forEach(s => { tb.innerHTML += `<tr><td>${s.roll}</td><td><b>${s.name}</b></td><td>क. ${s.grade}</td><td><button class="btn btn-danger btn-sm" onclick="delStu('${s.id}')">✕</button></td></tr>`; });
+}
+async function delStu(id) { if(!confirm('हटाउन पक्का हो?')) return; await dbOp('readwrite', 'students', 'delete', id); renderStudents(); renderDashboard(); }
+document.getElementById('filter-stu-grade').addEventListener('change', renderStudents); document.getElementById('search-student').addEventListener('input', renderStudents);
+function downloadStudentTemplate() { const data = [['Roll', 'Name', 'Grade', 'DOB', 'Guardian'], ['1', 'राम बहादुर थापा', '4', '2072-04-12', 'हरि थापा']]; const ws = XLSX.utils.aoa_to_sheet(data); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Students'); XLSX.writeFile(wb, 'student_template.xlsx'); }
+async function exportStudentsToExcel() {
+    let students = await dbOp('readonly', 'students', 'getAll'); students = students.filter(matchYear);
+    const allowedGrades = getAllowedGrades(); const filtered = students.filter(s => allowedGrades.includes(s.grade));
+    if(filtered.length === 0) { showToast('कुनै विद्यार्थी छैन', 'warning'); return; }
+    filtered.sort((a,b) => (a.grade - b.grade) || (parseInt(a.roll) - parseInt(b.roll)));
+    const data = [['Roll', 'Name', 'Grade', 'DOB', 'Guardian']]; filtered.forEach(s => data.push([s.roll, s.name, s.grade, s.dob || '', s.guardian || '']));
+    const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 8}, {wch: 25}, {wch: 8}, {wch: 15}, {wch: 20}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Students');
+    XLSX.writeFile(wb, `students_${currentAcademicYear}_${new Date().toISOString().split('T')[0]}.xlsx`); showToast(`${filtered.length} विद्यार्थी निर्यात भयो`);
+}
+document.getElementById('student-import-file').addEventListener('change', async function(e) {
+    const file = e.target.files[0]; if(!file) return;
+    try {
+        const buf = await file.arrayBuffer(); const wb = XLSX.read(buf); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: ''});
+        if(rows.length < 2) throw new Error('डाटा भेटिएन');
+        const headers = rows[0].map(h => String(h).toLowerCase().replace(/[\s._-]/g, '')); const find = (names) => headers.findIndex(h => names.some(n => h.includes(n)));
+        const ri = find(['roll', 'रोल']); const ni = find(['name', 'नाम']); const gi = find(['grade', 'class', 'कक्षा']); const di = find(['dob', 'birth', 'जन्म']); const pai = find(['guardian', 'parent', 'अभिभावक']);
+        if(ri < 0 || ni < 0 || gi < 0) throw new Error('Roll, Name, Grade अनिवार्य');
+        let count = 0, skip = 0;
+        for(let i = 1; i < rows.length; i++) {
+            const r = rows[i]; const name = String(r[ni] || '').trim(); const roll = String(r[ri] || '').trim(); let grade = String(r[gi] || '').trim();
+            if(!name || !roll || !grade) { skip++; continue; } grade = grade.replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d)); if(!['1','2','3','4','5'].includes(grade)) { skip++; continue; }
+            await dbOp('readwrite', 'students', 'put', { id: genId(), name, roll, grade, dob: di >= 0 ? String(r[di] || '').trim() : '', guardian: pai >= 0 ? String(r[pai] || '').trim() : '', year: currentAcademicYear }); count++;
+        }
+        await renderStudents(); await renderDashboard(); showToast(`${count} विद्यार्थी Import${skip ? `; ${skip} छुटे` : ''}`);
+    } catch(err) { showToast('Import असफल: ' + err.message, 'error'); }
+    this.value = '';
+});
+
+// ============================================================
+// ASSESSMENT
+// ============================================================
+function resetAssessmentForm() { document.getElementById('ass-grade').value = ''; document.getElementById('ass-student').innerHTML = '<option value="">--</option>'; document.getElementById('ass-student').disabled = true; document.getElementById('ass-subject').innerHTML = '<option value="">--</option>'; document.getElementById('ass-subject').disabled = true; document.getElementById('assessment-entry-area').classList.add('hidden'); }
+document.getElementById('ass-grade').addEventListener('change', async (e) => {
+    const g = e.target.value; const stSel = document.getElementById('ass-student'); const suSel = document.getElementById('ass-subject');
+    stSel.innerHTML = '<option value="">-- विद्यार्थी --</option>'; suSel.innerHTML = '<option value="">-- विषय --</option>';
+    if(!g) { stSel.disabled = true; suSel.disabled = true; return; } stSel.disabled = false; suSel.disabled = false;
+    const sts = await dbOp('readonly', 'students', 'indexGetAll', {indexName: 'grade', value: g});
+    sts.filter(matchYear).sort((a,b) => parseInt(a.roll) - parseInt(b.roll)).forEach(s => stSel.innerHTML += `<option value="${s.id}">रोल ${s.roll}: ${s.name}</option>`);
+    let sbs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: g});
+    if(currentUser.role !== 'admin') { const allowed = getAllowedSubjectsForGrade(g); if(allowed) sbs = sbs.filter(s => allowed.includes(s.id)); }
+    sbs.forEach(s => suSel.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+});
+document.getElementById('ass-student').addEventListener('change', checkAssReady);
+document.getElementById('ass-subject').addEventListener('change', async (e) => {
+    checkAssReady(); const sId = e.target.value; const thSel = document.getElementById('ass-theme'); const cpSel = document.getElementById('ass-competency');
+    thSel.innerHTML = '<option value="">-- विषयक्षेत्र --</option>'; cpSel.innerHTML = '<option value="">-- पहिला विषयक्षेत्र --</option>'; cpSel.disabled = true;
+    if(sId) { currentSubjectComps = await dbOp('readonly', 'competencies', 'indexGetAll', {indexName: 'subjectId', value: sId}); const themes = [...new Set(currentSubjectComps.map(c => c.theme))]; themes.forEach(t => thSel.innerHTML += `<option value="${t}">${t}</option>`); }
+});
+document.getElementById('ass-theme').addEventListener('change', (e) => {
+    const theme = e.target.value; const cpSel = document.getElementById('ass-competency'); cpSel.innerHTML = '<option value="">-- सिकाइ उपलब्धि --</option>';
+    if(!theme) { cpSel.disabled = true; return; } cpSel.disabled = false; currentSubjectComps.filter(c => c.theme === theme).forEach(c => cpSel.innerHTML += `<option value="${c.id}">${c.description}</option>`);
+});
+function checkAssReady() {
+    const stu = document.getElementById('ass-student').value; const sub = document.getElementById('ass-subject').value; const area = document.getElementById('assessment-entry-area');
+    if(stu && sub) { area.classList.remove('hidden'); document.getElementById('ass-student-name-display').textContent = document.getElementById('ass-student').options[document.getElementById('ass-student').selectedIndex].text; document.getElementById('ass-date').value = adToBS(new Date()).formatted; renderAssHistory(stu, sub); } else { area.classList.add('hidden'); }
+}
+document.getElementById('assessment-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const rec = { id: genId(), studentId: document.getElementById('ass-student').value, subjectId: document.getElementById('ass-subject').value, competencyId: document.getElementById('ass-competency').value, date: document.getElementById('ass-date').value, period: document.getElementById('ass-period').value, level: document.getElementById('ass-level').value, remarks: document.getElementById('ass-remarks').value, assessedBy: currentUser.id, year: currentAcademicYear };
+    await dbOp('readwrite', 'assessments', 'add', rec); showToast('मूल्याङ्कन सुरक्षित'); document.getElementById('ass-remarks').value = ''; renderAssHistory(rec.studentId, rec.subjectId);
+});
+async function renderAssHistory(stuId, subId) {
+    const all = await dbOp('readonly', 'assessments', 'indexGetAll', {indexName: 'studentId', value: stuId});
+    const filt = all.filter(a => a.subjectId === subId && matchYear(a)).sort((a,b) => new Date(b.date) - new Date(a.date));
+    const tb = document.querySelector('#ass-history-table tbody'); tb.innerHTML = '';
+    if(filt.length === 0) { tb.innerHTML = '<tr><td colspan="4" class="text-center text-muted">कुनै रेकर्ड छैन</td></tr>'; return; }
+    filt.forEach(r => {
+        const comp = currentSubjectComps.find(c => c.id === r.competencyId); let badge = '';
+        if(r.level == '4') badge = '<span class="badge badge-success">४-उच्च</span>'; if(r.level == '3') badge = '<span class="badge badge-primary">३-दक्ष</span>'; if(r.level == '2') badge = '<span class="badge badge-warning">२-आधारभूत</span>'; if(r.level == '1') badge = '<span class="badge badge-danger">१-सुधार</span>';
+        tb.innerHTML += `<tr><td style="font-size:0.75rem;">${r.date}</td><td style="font-size:0.75rem;"><b>${comp ? comp.theme : '-'}</b><br>${comp ? comp.description.substring(0, 50) + '...' : '-'}</td><td>${badge}</td><td><button class="btn btn-sm" style="color:red;background:none;padding:0.2rem;" onclick="delAss('${r.id}', '${stuId}', '${subId}')">✕</button></td></tr>`;
+    });
+}
+async function delAss(id, stId, suId) { if(!confirm('हटाउन पक्का हो?')) return; await dbOp('readwrite', 'assessments', 'delete', id); renderAssHistory(stId, suId); }
+
+// ============================================================
+// REMEDIAL
+// ============================================================
+async function renderRemedial() {
+    const gf = document.getElementById('rem-grade-filter').value;
+    let as = await dbOp('readonly', 'assessments', 'getAll'); let students = await dbOp('readonly', 'students', 'getAll');
+    as = as.filter(matchYear); students = students.filter(matchYear);
+    const subjects = await dbOp('readonly', 'subjects', 'getAll'); const comps = await dbOp('readonly', 'competencies', 'getAll');
+    let needsHelp = as.filter(a => a.level === '1' || a.level === '2');
+    if(currentUser.role !== 'admin') { const allowed = getAllowedGrades(); needsHelp = needsHelp.filter(a => { const stu = students.find(s => s.id === a.studentId); return stu && allowed.includes(stu.grade); }); }
+    const tb = document.querySelector('#remedial-table tbody'); tb.innerHTML = '';
+    const latest = {}; needsHelp.forEach(a => { const k = a.studentId + '_' + a.competencyId; if(!latest[k] || new Date(a.date) > new Date(latest[k].date)) latest[k] = a; });
+    let count = 0;
+    Object.values(latest).forEach(r => {
+        const stu = students.find(s => s.id === r.studentId); if(gf && stu && stu.grade !== gf) return;
+        const sub = subjects.find(s => s.id === r.subjectId); const comp = comps.find(c => c.id === r.competencyId);
+        if(stu && sub && comp) { count++; tb.innerHTML += `<tr><td><b>${stu.name}</b><br><small>क. ${stu.grade}</small></td><td style="font-size:0.75rem;">${sub.name}<br><b>[${comp.theme}]</b></td><td><span class="badge ${r.level == '1' ? 'badge-danger' : 'badge-warning'}">स्तर ${r.level}</span></td></tr>`; }
+    });
+    if(count === 0) { tb.innerHTML = '<tr><td colspan="3" class="text-center text-muted">कुनै रेकर्ड छैन। 🎉</td></tr>'; }
+}
+document.getElementById('rem-grade-filter').addEventListener('change', renderRemedial);
+
+// ============================================================
+// REPORTS
+// ============================================================
+document.getElementById('rep-grade').addEventListener('change', async (e) => {
+    const g = e.target.value; const sel = document.getElementById('rep-student'); sel.innerHTML = '<option value="">-- छान्नुहोस् --</option>';
+    const sts = await dbOp('readonly', 'students', 'indexGetAll', {indexName: 'grade', value: g});
+    sts.filter(matchYear).sort((a,b) => parseInt(a.roll) - parseInt(b.roll)).forEach(s => sel.innerHTML += `<option value="${s.id}">रोल ${s.roll}: ${s.name}</option>`);
+});
+function getGradeDesc(pct) {
+    if(pct >= 90) return {grade: 'A+', desc: 'सर्वोत्तम'}; if(pct >= 80) return {grade: 'A', desc: 'अत्युत्तम'}; if(pct >= 70) return {grade: 'B+', desc: 'उत्कृष्ट'}; if(pct >= 60) return {grade: 'B', desc: 'उत्तम'}; if(pct >= 50) return {grade: 'C+', desc: 'सन्तोषजनक'}; if(pct >= 40) return {grade: 'C', desc: 'ग्राह्य'}; if(pct >= 35) return {grade: 'D', desc: 'आधारभूत'}; return {grade: 'NG', desc: 'अवर्गीकृत'};
+}
+async function generateReport() {
+    const g = document.getElementById('rep-grade').value; const sId = document.getElementById('rep-student').value;
+    const pa = document.getElementById('print-area'); pa.style.display = 'block';
+    if(!sId) { pa.innerHTML = '<p style="color:red;text-align:center;padding:2rem;">कृपया विद्यार्थी छान्नुहोस्</p>'; return; }
+    
+    const set = await dbOp('readonly', 'settings', 'getAll'); const sObj = {}; set.forEach(s => sObj[s.key] = s.value);
+    const stu = await dbOp('readonly', 'students', 'get', sId);
+    let subs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: g});
+    const comps = await dbOp('readonly', 'competencies', 'getAll');
+    let as = await dbOp('readonly', 'assessments', 'indexGetAll', {indexName: 'studentId', value: sId}); as = as.filter(matchYear);
+    
+    if(currentUser.role !== 'admin') { const allowed = getAllowedSubjectsForGrade(g); if(allowed) subs = subs.filter(s => allowed.includes(s.id)); }
+    
+    let subHtml = ''; let totalOverallPct = 0, subCount = 0;
+    subs.forEach(sub => {
+        const sComps = comps.filter(c => c.subjectId === sub.id); if(sComps.length === 0) return;
+        let rowHtml = '', totalScore = 0, assCount = 0; const themes = {};
+        sComps.forEach(c => { if(!themes[c.theme]) themes[c.theme] = []; themes[c.theme].push(c); });
+        let sl = 1;
+        for(const th in themes) {
+            rowHtml += `<tr><td colspan="3" style="background:#f3f4f6;font-weight:bold;font-size:0.75rem;padding:0.2rem;">विषयक्षेत्र: ${th}</td></tr>`;
+            themes[th].forEach(c => {
+                const cAss = as.filter(a => a.competencyId === c.id).sort((a,b) => new Date(b.date) - new Date(a.date));
+                const lat = cAss[0]; let lvlTxt = '-';
+                if(lat) { lvlTxt = lat.level; totalScore += parseInt(lat.level); assCount++; }
+                rowHtml += `<tr><td class="text-center" style="font-size:0.7rem;">${sl++}</td><td style="font-size:0.75rem;">${c.description}</td><td class="text-center" style="font-size:0.75rem;"><b>${lvlTxt}</b></td></tr>`;
+            });
+        }
+        let subPct = 0, gradeInfo = {grade: '-', desc: '-'};
+        if(assCount > 0) { subPct = (totalScore / (assCount * 4)) * 100; gradeInfo = getGradeDesc(subPct); totalOverallPct += subPct; subCount++; }
+        subHtml += `<div style="margin-top:1rem;page-break-inside:avoid;"><div style="display:flex;justify-content:space-between;margin-bottom:0.25rem;flex-wrap:wrap;gap:0.5rem;"><h4 style="margin:0;font-size:0.9rem;">विषय: ${sub.name}</h4><span style="font-size:0.8rem;font-weight:bold;">उपलब्धि: ${subPct.toFixed(2)}% (${gradeInfo.grade})</span></div><table style="width:100%;border-collapse:collapse;font-size:0.7rem;border:1px solid #000;"><thead><tr style="background:#f0f0f0;"><th style="border:1px solid #000;padding:0.25rem;">क्र.स.</th><th style="border:1px solid #000;padding:0.25rem;">सिकाइ उपलब्धि</th><th style="border:1px solid #000;padding:0.25rem;">स्तर</th></tr></thead><tbody>${rowHtml}</tbody></table></div>`;
+    });
+    let finalStr = '';
+    if(subCount > 0) { const fp = totalOverallPct / subCount; const fg = getGradeDesc(fp); finalStr = `<div style="text-align:right;margin-top:1rem;font-size:1rem;"><b>समग्र: ${fp.toFixed(2)}% (${fg.grade} - ${fg.desc})</b></div>`; }
+    pa.innerHTML = `<div class="report-header"><h1>${sObj.schoolName || 'विद्यालयको नाम'}</h1><p>${sObj.address || ''}</p><h3 style="margin-top:0.5rem;font-size:1rem;">विद्यार्थी प्रगति विवरण</h3><p>शैक्षिक सत्र: ${currentAcademicYear}</p></div><div style="display:flex;justify-content:space-between;margin-bottom:1rem;padding:0.5rem;border:1px solid #000;font-size:0.85rem;flex-wrap:wrap;gap:0.5rem;"><div><p style="margin:0.15rem 0;"><b>नाम:</b> ${stu.name}</p><p style="margin:0.15rem 0;"><b>कक्षा:</b> ${stu.grade}</p></div><div><p style="margin:0.15rem 0;"><b>रोल:</b> ${stu.roll}</p><p style="margin:0.15rem 0;"><b>जन्ममिति:</b> ${stu.dob || '-'}</p></div></div>${subHtml || '<p>मूल्याङ्कन रेकर्ड छैन।</p>'}${finalStr}<div style="margin-top:1.5rem;font-size:0.7rem;border-top:1px solid #ccc;padding-top:0.5rem;"><b>स्तर व्याख्या:</b> ४=उच्च, ३=दक्ष, २=आधारभूत, १=आधारभूतभन्दा कम</div><div class="signature-area"><div class="sig-line">कक्षा शिक्षक</div><div class="sig-line">प्रधानाध्यापक</div><div class="sig-line">अभिभावक</div></div>`;
+}
+
+// ============================================================
+// MARK LEDGER
+// ============================================================
+document.getElementById('ledger-grade').addEventListener('change', renderMarkLedger);
+async function renderMarkLedger() {
+    const grade = document.getElementById('ledger-grade').value;
+    let students = await dbOp('readonly', 'students', 'indexGetAll', {indexName: 'grade', value: grade}); students = students.filter(matchYear);
+    const subjects = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: grade}); const allComps = await dbOp('readonly', 'competencies', 'getAll');
+    let assessments = await dbOp('readonly', 'assessments', 'getAll'); assessments = assessments.filter(matchYear);
+    students.sort((a,b) => parseInt(a.roll) - parseInt(b.roll));
+    const latest = {}; assessments.forEach(a => { const k = a.studentId + '_' + a.competencyId; if(!latest[k] || new Date(a.date) > new Date(latest[k].date)) latest[k] = a; });
+    const subjectInfo = subjects.map(sub => {
+        const subComps = allComps.filter(c => c.subjectId === sub.id); const assessedComps = new Set();
+        subComps.forEach(c => { students.forEach(stu => { const k = stu.id + '_' + c.id; if(latest[k]) assessedComps.add(c.id); }); });
+        return {subject: sub, totalComps: subComps.length, assessedCount: assessedComps.size, fullMarks: assessedComps.size * 4, assessedComps: Array.from(assessedComps)};
+    });
+    const thead = document.querySelector('#ledger-table thead'); thead.innerHTML = `<tr class="ledger-header"><th>रोल</th><th>विद्यार्थी</th>${subjectInfo.map(si => `<th>${si.subject.name}<br><small>(${si.fullMarks})</small></th>`).join('')}<th>जम्मा</th><th>%</th></tr>`;
+    const tbody = document.querySelector('#ledger-table tbody'); tbody.innerHTML = '';
+    const totals = subjectInfo.map(() => 0); const maxTotal = subjectInfo.reduce((s, si) => s + si.fullMarks, 0);
+    students.forEach(stu => {
+        let rowTotal = 0;
+        const cells = subjectInfo.map((si, idx) => {
+            let obtained = 0; si.assessedComps.forEach(cId => { const k = stu.id + '_' + cId; if(latest[k]) obtained += parseInt(latest[k].level) || 0; });
+            rowTotal += obtained; totals[idx] += obtained;
+            const pct = si.fullMarks > 0 ? ((obtained / si.fullMarks) * 100).toFixed(0) : 0; return `<td><b>${obtained}</b><br><small>/${si.fullMarks} (${pct}%)</small></td>`;
+        }).join('');
+        const pct = maxTotal > 0 ? ((rowTotal / maxTotal) * 100).toFixed(1) : 0; const pctClass = pct >= 80 ? 'badge-success' : pct >= 50 ? 'badge-primary' : pct >= 35 ? 'badge-warning' : 'badge-danger';
+        tbody.innerHTML += `<tr><td>${stu.roll}</td><td><b>${stu.name}</b></td>${cells}<td class="ledger-total">${rowTotal} / ${maxTotal}</td><td><span class="badge ${pctClass}">${pct}%</span></td></tr>`;
+    });
+    const summary = document.getElementById('ledger-summary'); summary.classList.remove('hidden');
+    summary.innerHTML = `<h3 class="card-title">📊 सारांश (Class ${grade})</h3><div class="table-container"><table><thead><tr><th>विषय</th><th>जम्मा सिकाइ</th><th>मूल्याङ्कित</th><th>पूर्णाङ्क</th><th>कक्षा औसत</th></tr></thead><tbody>${subjectInfo.map((si, idx) => {
+        const avg = students.length > 0 ? (totals[idx] / students.length).toFixed(1) : 0; const avgPct = si.fullMarks > 0 ? ((avg / si.fullMarks) * 100).toFixed(1) : 0;
+        return `<tr><td><b>${si.subject.name}</b></td><td>${si.totalComps}</td><td>${si.assessedCount}</td><td><b>${si.fullMarks}</b> <small>(${si.assessedCount}×4)</small></td><td>${avg} (${avgPct}%)</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+async function exportLedgerToExcel() {
+    const grade = document.getElementById('ledger-grade').value;
+    let students = await dbOp('readonly', 'students', 'indexGetAll', {indexName: 'grade', value: grade}); students = students.filter(matchYear);
+    const subjects = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: grade}); const allComps = await dbOp('readonly', 'competencies', 'getAll');
+    let assessments = await dbOp('readonly', 'assessments', 'getAll'); assessments = assessments.filter(matchYear);
+    students.sort((a,b) => parseInt(a.roll) - parseInt(b.roll));
+    const latest = {}; assessments.forEach(a => { const k = a.studentId + '_' + a.competencyId; if(!latest[k] || new Date(a.date) > new Date(latest[k].date)) latest[k] = a; });
+    const subjectInfo = subjects.map(sub => {
+        const subComps = allComps.filter(c => c.subjectId === sub.id); const assessedComps = new Set();
+        subComps.forEach(c => { students.forEach(stu => { const k = stu.id + '_' + c.id; if(latest[k]) assessedComps.add(c.id); }); });
+        return {subject: sub, fullMarks: assessedComps.size * 4, assessedComps: Array.from(assessedComps)};
+    });
+    const header = ['Roll', 'Name']; subjectInfo.forEach(si => header.push(`${si.subject.name} (${si.fullMarks})`)); header.push('Total', 'Percentage', 'Grade');
+    const maxTotal = subjectInfo.reduce((s, si) => s + si.fullMarks, 0); const data = [header];
+    students.forEach(stu => {
+        const row = [stu.roll, stu.name]; let rowTotal = 0;
+        subjectInfo.forEach(si => { let obtained = 0; si.assessedComps.forEach(cId => { const k = stu.id + '_' + cId; if(latest[k]) obtained += parseInt(latest[k].level) || 0; }); rowTotal += obtained; row.push(obtained); });
+        const pct = maxTotal > 0 ? (rowTotal / maxTotal) * 100 : 0; row.push(rowTotal, pct.toFixed(1) + '%', getGradeDesc(pct).grade); data.push(row);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 8}, {wch: 25}, ...subjectInfo.map(() => ({wch: 14})), {wch: 12}, {wch: 12}, {wch: 8}];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, `Ledger_Grade${grade}`);
+    XLSX.writeFile(wb, `mark_ledger_${currentAcademicYear}_grade${grade}_${new Date().toISOString().split('T')[0]}.xlsx`); showToast('📊 Mark Ledger निर्यात भयो');
+}
+
+// ============================================================
+// USERS
+// ============================================================
+function showUserForm() {
+    const card = document.getElementById('user-form-card'); card.classList.remove('hidden'); document.getElementById('user-form').reset();
+    document.getElementById('usr-id').value = ''; document.getElementById('user-form-title').textContent = 'नयाँ प्रयोगकर्ता';
+    
+    // नयाँ बनाउँदा बाकसहरू खुल्ला राख्ने
+    document.getElementById('usr-username').disabled = false;
+    document.getElementById('usr-role').disabled = false;
+    
+    document.getElementById('usr-password').required = true; document.getElementById('acc-dashboard').checked = true; document.getElementById('acc-students').checked = false; document.getElementById('acc-assessment').checked = true; document.getElementById('acc-remedial').checked = false; document.getElementById('acc-reports').checked = false; document.getElementById('acc-mark-ledger').checked = false; document.getElementById('acc-subjects').checked = false;
+    renderSubjectAssignment({}); card.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function hideUserForm() { document.getElementById('user-form-card').classList.add('hidden'); }
+async function renderSubjectAssignment(selected) {
+    const container = document.getElementById('subject-assignment-container'); container.innerHTML = '';
+    for(let grade = 1; grade <= 5; grade++) {
+        const subs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: String(grade)}); if(subs.length === 0) continue;
+        const gradeDiv = document.createElement('div'); gradeDiv.style.marginBottom = '0.75rem';
+        gradeDiv.innerHTML = `<div style="font-weight:600;font-size:0.85rem;margin-bottom:0.35rem;padding:0.35rem 0.5rem;background:#eff6ff;border-radius:4px;">कक्षा ${grade}</div><div class="checkbox-group" data-grade="${grade}">${subs.map(sub => { const checked = (selected[grade] || []).includes(sub.id) ? 'checked' : ''; return `<label class="checkbox-item ${checked ? 'checked' : ''}"><input type="checkbox" value="${sub.id}" data-grade="${grade}" data-subname="${sub.name}" ${checked}><span>${sub.name}</span></label>`; }).join('')}</div>`;
+        container.appendChild(gradeDiv);
+    }
+    container.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.addEventListener('change', function() { this.parentElement.classList.toggle('checked', this.checked); }); });
+}
+document.getElementById('user-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('usr-id').value || genId(); 
+    let username = document.getElementById('usr-username').value.trim(); 
+    const password = document.getElementById('usr-password').value; 
+    let role = document.getElementById('usr-role').value;
+    
+    const allUsers = await dbOp('readonly', 'users', 'getAll'); 
+    const existing = allUsers.find(u => u.id === id);
+
+    // 🔒 SECURITY LOCK: मुख्य Admin को Username र Role परिवर्तन हुन नदिने
+    if(existing && existing.username === 'admin') {
+        username = 'admin';
+        role = 'admin';
+    }
+
+    const dup = allUsers.find(u => u.username === username && u.id !== id);
+    if(dup) { showToast('यो username पहिले नै प्रयोग भएको छ', 'error'); return; }
+    
+    const subjects = []; document.querySelectorAll('#subject-assignment-container input[type="checkbox"]:checked').forEach(cb => { subjects.push({grade: cb.dataset.grade, subjectId: cb.value, subjectName: cb.dataset.subname}); });
+    const access = { dashboard: document.getElementById('acc-dashboard').checked, students: document.getElementById('acc-students').checked, assessment: document.getElementById('acc-assessment').checked, remedial: document.getElementById('acc-remedial').checked, reports: document.getElementById('acc-reports').checked, 'mark-ledger': document.getElementById('acc-mark-ledger').checked, subjects: document.getElementById('acc-subjects').checked };
+    const user = {id, fullname: document.getElementById('usr-fullname').value.trim(), username, role, subjects, access, createdAt: existing ? existing.createdAt : Date.now()};
+    
+    if(password) { user.password = await hashPassword(password); } else { if(!existing) { showToast('पासवर्ड अनिवार्य छ', 'error'); return; } user.password = existing.password; }
+    
+    await dbOp('readwrite', 'users', 'put', user); showToast('प्रयोगकर्ता सुरक्षित'); hideUserForm(); renderUsers();
+});
+async function renderUsers() {
+    const allUsers = await dbOp('readonly', 'users', 'getAll'); const users = allUsers.filter(u => u.username !== 'dev');
+    const tb = document.querySelector('#users-table tbody'); tb.innerHTML = '';
+    users.forEach(u => {
+        const roleBadge = u.role === 'admin' ? '<span class="badge badge-warning">👑 Admin</span>' : '<span class="badge badge-success">👨‍🏫 User</span>';
+        const subCount = (u.subjects || []).length; const subInfo = subCount === 0 ? '<span class="text-muted">सबै</span>' : `${subCount} विषय`;
+        let accessInfo = '<span class="text-muted">सबै</span>';
+        if(u.role !== 'admin') { const acc = u.access || {}; const items = []; if(acc.students) items.push('विद्यार्थी'); if(acc.remedial) items.push('थप सहयोग'); if(acc.reports) items.push('प्रतिवेदन'); if(acc['mark-ledger']) items.push('लेजर'); if(acc.subjects) items.push('विषय'); accessInfo = items.length > 0 ? `<span style="font-size:0.7rem;">${items.join(', ')}</span>` : '<span class="text-muted" style="font-size:0.75rem;">मूल्याङ्कन मात्र</span>'; }
+        tb.innerHTML += `<tr><td><b>${u.fullname}</b></td><td style="font-size:0.8rem;">${u.username}</td><td>${roleBadge}</td><td style="font-size:0.75rem;">${subInfo}</td><td style="font-size:0.75rem;">${accessInfo}</td><td><button class="btn btn-outline btn-sm" onclick="editUser('${u.id}')">✏️</button> ${u.username !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="delUser('${u.id}')">🗑️</button>` : ''}</td></tr>`;
+    });
+}
+async function editUser(id) {
+    const users = await dbOp('readonly', 'users', 'getAll'); const u = users.find(x => x.id === id); if(!u) return;
+    document.getElementById('user-form-card').classList.remove('hidden'); document.getElementById('user-form-title').textContent = 'प्रयोगकर्ता सम्पादन';
+    document.getElementById('usr-id').value = u.id; document.getElementById('usr-fullname').value = u.fullname; document.getElementById('usr-username').value = u.username; document.getElementById('usr-password').value = ''; document.getElementById('usr-password').required = false; document.getElementById('usr-role').value = u.role;
+    
+    // 🔒 Admin Lock Logic: यदि मुख्य एडमिन हो भने Role र Username चलाउन नमिल्ने बनाउने
+    if (u.username === 'admin') {
+        document.getElementById('usr-username').disabled = true;
+        document.getElementById('usr-role').disabled = true;
+    } else {
+        document.getElementById('usr-username').disabled = false;
+        document.getElementById('usr-role').disabled = false;
+    }
+
+    const acc = u.access || {}; document.getElementById('acc-dashboard').checked = acc.dashboard !== false; document.getElementById('acc-students').checked = acc.students === true; document.getElementById('acc-assessment').checked = acc.assessment !== false; document.getElementById('acc-remedial').checked = acc.remedial === true; document.getElementById('acc-reports').checked = acc.reports === true; document.getElementById('acc-mark-ledger').checked = acc['mark-ledger'] === true; document.getElementById('acc-subjects').checked = acc.subjects === true;
+    const selected = {}; (u.subjects || []).forEach(s => { if(!selected[s.grade]) selected[s.grade] = []; selected[s.grade].push(s.subjectId); });
+    await renderSubjectAssignment(selected); document.getElementById('user-form-card').scrollIntoView({behavior: 'smooth'});
+}
+async function delUser(id) { if(!confirm('यो प्रयोगकर्ता हटाउन पक्का हो?')) return; await dbOp('readwrite', 'users', 'delete', id); showToast('प्रयोगकर्ता हटाइयो'); renderUsers(); }
+function downloadUserTemplate() { const data = [['FullName', 'Username', 'Password', 'Role', 'Access_Students', 'Access_Remedial', 'Access_Reports', 'Access_MarkLedger', 'Access_Subjects', 'Subjects'], ['राम श्रेष्ठ', 'ram', 'ram123', 'user', 'YES', 'NO', 'YES', 'NO', 'NO', 'Grade4:English|Grade4:नेपाली|Grade5:English']]; const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 20}, {wch: 15}, {wch: 15}, {wch: 10}, {wch: 16}, {wch: 16}, {wch: 15}, {wch: 18}, {wch: 16}, {wch: 50}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Users'); XLSX.writeFile(wb, 'user_template.xlsx'); }
+async function exportUsersToExcel() {
+    try {
+        const users = await dbOp('readonly', 'users', 'getAll'); if(users.length === 0) { showToast('कुनै प्रयोगकर्ता छैन', 'warning'); return; }
+        const data = [['FullName', 'Username', 'Password', 'Role', 'Access_Students', 'Access_Remedial', 'Access_Reports', 'Access_MarkLedger', 'Access_Subjects', 'Subjects']];
+        users.forEach(u => { const acc = u.access || {}; const subStr = (u.subjects || []).map(s => `Grade${s.grade}:${s.subjectName}`).join('|'); data.push([u.fullname, u.username, '[hashed]', u.role, acc.students ? 'YES' : 'NO', acc.remedial ? 'YES' : 'NO', acc.reports ? 'YES' : 'NO', acc['mark-ledger'] ? 'YES' : 'NO', acc.subjects ? 'YES' : 'NO', subStr]); });
+        const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 20}, {wch: 15}, {wch: 12}, {wch: 10}, {wch: 16}, {wch: 16}, {wch: 15}, {wch: 18}, {wch: 16}, {wch: 50}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Users'); XLSX.writeFile(wb, `users_${new Date().toISOString().split('T')[0]}.xlsx`); showToast(`${users.length} प्रयोगकर्ता निर्यात भयो`);
+    } catch(e) { showToast('Export असफल: ' + e.message, 'error'); }
+}
+document.getElementById('user-import-file').addEventListener('change', async function(e) {
+    const file = e.target.files[0]; if(!file) return;
+    try {
+        const buf = await file.arrayBuffer(); const wb = XLSX.read(buf); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: ''});
+        if(rows.length < 2) throw new Error('डाटा भेटिएन');
+        const headers = rows[0].map(h => String(h).toLowerCase().replace(/[\s._-]/g, '')); const find = (names) => headers.findIndex(h => names.some(n => h.includes(n)));
+        const ni = find(['fullname', 'name', 'नाम']); const ui = find(['username']); const pi = find(['password']); const ri = find(['role', 'भूमिका']);
+        const asi = find(['accessstudents']); const ari = find(['accessremedial']); const arpi = find(['accessreports']); const amli = find(['accessmarkledger']); const asubi = find(['accesssubjects']); const subi = find(['subjects']);
+        if(ni < 0 || ui < 0) throw new Error('FullName र Username अनिवार्य');
+        const allSubjects = await dbOp('readonly', 'subjects', 'getAll'); const existingUsers = await dbOp('readonly', 'users', 'getAll'); let count = 0, skip = 0, update = 0;
+        for(let i = 1; i < rows.length; i++) {
+            const r = rows[i]; const fullname = String(r[ni] || '').trim(); const username = String(r[ui] || '').trim(); const password = pi >= 0 ? String(r[pi] || '').trim() : 'user123'; const role = ri >= 0 ? String(r[ri] || '').trim().toLowerCase() : 'user';
+            if(!fullname || !username) { skip++; continue; }
+            const existing = existingUsers.find(u => u.username === username);
+            const access = { dashboard: true, assessment: true, students: asi >= 0 ? String(r[asi] || '').toUpperCase() === 'YES' : false, remedial: ari >= 0 ? String(r[ari] || '').toUpperCase() === 'YES' : false, reports: arpi >= 0 ? String(r[arpi] || '').toUpperCase() === 'YES' : false, 'mark-ledger': amli >= 0 ? String(r[amli] || '').toUpperCase() === 'YES' : false, subjects: asubi >= 0 ? String(r[asubi] || '').toUpperCase() === 'YES' : false };
+            const subjects = [];
+            if(subi >= 0) {
+                const subStr = String(r[subi] || '').trim();
+                if(subStr) { subStr.split('|').forEach(part => { const match = part.trim().match(/^Grade(\d):(.+)$/i); if(match) { const grade = match[1]; const subName = match[2].trim(); const sub = allSubjects.find(s => s.grade === grade && s.name === subName); if(sub) subjects.push({grade, subjectId: sub.id, subjectName: sub.name}); } }); }
+            }
+            const user = { id: existing ? existing.id : genId(), fullname, username, role: ['admin', 'user'].includes(role) ? role : 'user', subjects, access, createdAt: existing ? existing.createdAt : Date.now() };
+            if(password && password !== '[hashed]') { user.password = await hashPassword(password); } else if(existing) { user.password = existing.password; update++; } else { user.password = await hashPassword('user123'); }
+            await dbOp('readwrite', 'users', 'put', user); count++;
+        }
+        await renderUsers(); showToast(`✅ ${count} प्रयोगकर्ता Import (${update} update)`);
+    } catch(err) { showToast('Import असफल: ' + err.message, 'error'); }
+    this.value = '';
+});
+
+// ============================================================
+// SUBJECTS & DEVELOPER LOCK
+// ============================================================
+document.getElementById('filter-sub-grade').addEventListener('change', (e) => { currentSubGrade = e.target.value; renderSubjects(); });
+
+let devMode = false; // सुरुमा लक हुन्छ
+
+async function toggleDevMode() {
+    if(!devMode) {
+        // एडमिन बाहेक अरूले यो बटन छुन नपाउने
+        if(!currentUser || currentUser.role !== 'admin') {
+            showToast("तपाईंलाई यो अनुमति छैन!", "error");
+            return;
+        }
+
+        const pass = prompt("लक खोल्न Developer पासवर्ड (PIN) राख्नुहोस्:");
+        if(!pass) return; // Cancel गरेमा फर्किने
+
+        // हालेको पासवर्डलाई Hash मा बदल्ने
+        const hashedInput = await hashPassword(pass);
+        
+        // डाटाबेसबाट सबै युजर तान्ने
+        const allUsers = await dbOp('readonly', 'users', 'getAll');
+        
+        // 'dev' नामको युजर छ कि छैन खोज्ने
+        const devUser = allUsers.find(u => u.username === 'dev');
+
+        let isAuthorized = false;
+
+        if (devUser) {
+            // यदि 'dev' युजर छ भने, लक खोल्न 'dev' कै पासवर्ड अनिवार्य चाहिन्छ
+            if (hashedInput === devUser.password) {
+                isAuthorized = true;
+            }
+        } else {
+            // यदि 'dev' युजर बनिसकेको छैन भने, हालको 'admin' को पासवर्डले नै काम गर्छ
+            if (hashedInput === currentUser.password) {
+                isAuthorized = true;
+            }
+        }
+
+        if(isAuthorized) { 
+            devMode = true;
+            document.getElementById('dev-lock-btn').textContent = "🔓 अनलक";
+            document.getElementById('dev-lock-btn').classList.replace('btn-outline', 'btn-warning');
+            document.getElementById('dev-actions').style.display = "flex";
+            renderSubjects();
+            showToast("Developer Mode खुल्यो!", "success");
+        } else {
+            showToast("गलत पासवर्ड! लक खुलेन।", "error");
+        }
+    } else {
+        devMode = false;
+        document.getElementById('dev-lock-btn').textContent = "🔒 लक";
+        document.getElementById('dev-lock-btn').classList.replace('btn-warning', 'btn-outline');
+        document.getElementById('dev-actions').style.display = "none";
+        renderSubjects();
+        showToast("Developer Mode बन्द भयो", "info");
+    }
+}
+async function renderSubjects() {
+    const con = document.getElementById('subjects-container'); con.innerHTML = '<p class="text-center text-muted">लोड हुँदैछ...</p>';
+    const subs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: currentSubGrade}); const allComps = await dbOp('readonly', 'competencies', 'getAll');
+    con.innerHTML = '';
+    if(subs.length === 0) { con.innerHTML = '<div class="card text-center text-muted">कुनै विषय छैन।</div>'; return; }
+    
+    subs.forEach(sub => {
+        const sComps = allComps.filter(c => c.subjectId === sub.id); 
+        const isLocal = sub.name === 'स्थानीय विषय'; // स्थानीय विषय हो कि होइन चेक गर्ने
+        const themes = {}; sComps.forEach(c => { if(!themes[c.theme]) themes[c.theme] = []; themes[c.theme].push(c); });
+        
+        let compHtml = '';
+        for(const th in themes) {
+            // (isLocal || devMode) ले स्थानीय विषय वा DevMode अन भए मात्र ✕ डिलिट बटन देखाउँछ
+            const items = themes[th].map(c => `<div style="display:flex;gap:.5rem;align-items:flex-start;justify-content:space-between;padding:.5rem;background:#fff;border:1px solid #eee;margin:.2rem 0;font-size:.85rem;border-radius:4px;"><span>${c.description}</span>${(isLocal || devMode) ? `<button class="btn btn-outline btn-sm" style="color:red;padding:0.2rem 0.4rem;" onclick="delComp('${c.id}')">✕</button>` : ''}</div>`).join('');
+            compHtml += `<details style="margin:.35rem 0;border:1px solid #dbeafe;border-radius:6px;background:#eff6ff;padding:.5rem;"><summary style="cursor:pointer;font-weight:600;color:#1d4ed8;font-size:.9rem;">${th} <small>(${themes[th].length})</small></summary><div style="padding-top:.35rem;">${items}</div></details>`;
+        }
+        
+        const localNotice = isLocal && sComps.length === 0 ? `<div style="padding:0.75rem;background:#fef3c7;border-radius:6px;margin-bottom:0.75rem;font-size:0.85rem;color:#92400e;"><b>📌 स्थानीय विषय</b><br>यो विषयको सिकाइ उपलब्धि तपाईंको विद्यालयले आफैं तयार गर्नुपर्छ।</div>` : '';
+        
+        // बटन र फर्महरू पनि लक/अनलक कन्डिसनमा राखिएको
+        const actionButtons = (isLocal || devMode) ? `<div class="flex gap-2"><button class="btn btn-danger btn-sm" onclick="deleteAllCompForSubject('${sub.id}','${sub.name}')">🗑️ सबै</button><button class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="delSub('${sub.id}')">विषय हटाउनुहोस्</button></div>` : ``;
+        const addForm = (isLocal || devMode) ? `<details style="padding:.65rem;border:1px dashed #9ca3af;border-radius:6px;background:white;"><summary style="cursor:pointer;font-weight:600;font-size:0.85rem;">+ नयाँ सिकाइ उपलब्धि</summary><form onsubmit="addComp(event,'${sub.id}')" style="padding-top:.65rem;"><input type="text" id="th-${sub.id}" class="form-control" placeholder="विषयक्षेत्र..." required style="margin-bottom:0.5rem;"><input type="text" id="desc-${sub.id}" class="form-control" placeholder="सिकाइ उपलब्धि..." required style="margin-bottom:0.5rem;"><button type="submit" class="btn btn-secondary btn-sm btn-block">थप्नुहोस्</button></form></details>` : ``;
+
+        con.innerHTML += `<details class="card bg-gray-50" style="padding:0;overflow:hidden;${isLocal ? 'border-left:4px solid var(--warning);' : ''}"><summary style="cursor:pointer;padding:0.85rem;font-weight:700;color:${isLocal ? 'var(--warning)' : 'var(--primary)'};background:#f9fafb;font-size:0.95rem;">${isLocal ? '📌 ' : ''}${sub.name} <span class="badge ${isLocal ? 'badge-warning' : 'badge-primary'}">${sComps.length}</span></summary><div style="padding:0.85rem;">${localNotice}<div class="flex justify-between items-center mb-4"><h4 style="margin:0;font-size:0.9rem;">सिकाइ उपलब्धिहरू</h4>${actionButtons}</div><div class="mb-4">${compHtml || '<p class="text-muted" style="font-size:0.8rem;">कुनै सिकाइ उपलब्धि छैन।</p>'}</div>${addForm}</div></details>`;
+    });
+}
+
+async function addComp(e, sId) { e.preventDefault(); await dbOp('readwrite', 'competencies', 'add', { id: genId(), subjectId: sId, theme: document.getElementById(`th-${sId}`).value, description: document.getElementById(`desc-${sId}`).value }); renderSubjects(); }
+async function delSub(id) { if(!confirm('विषय र सबै सिकाइ उपलब्धि हटाउन पक्का हो?')) return; const allComps = await dbOp('readonly', 'competencies', 'getAll'); for(const c of allComps.filter(c => c.subjectId === id)) { await dbOp('readwrite', 'competencies', 'delete', c.id); } await dbOp('readwrite', 'subjects', 'delete', id); renderSubjects(); showToast('विषय हटाइयो'); }
+async function delComp(id) { if(!confirm('सिकाइ उपलब्धि हटाउन पक्का हो?')) return; await dbOp('readwrite', 'competencies', 'delete', id); renderSubjects(); }
+async function deleteAllCompForSubject(subId, subName) { if(!confirm(`"${subName}" का सबै सिकाइ उपलब्धि मेटाउन पक्का हो?`)) return; const allComps = await dbOp('readonly', 'competencies', 'getAll'); const list = allComps.filter(c => c.subjectId === subId); for(const c of list) { await dbOp('readwrite', 'competencies', 'delete', c.id); } renderSubjects(); showToast(`${list.length} सिकाइ उपलब्धि मेटाइयो`); }
+async function deleteAllSubjectsForGrade() { const grade = currentSubGrade; if(!confirm(`कक्षा ${grade} का सबै विषय मेटाउन पक्का हो?`)) return; const subs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: grade}); const allComps = await dbOp('readonly', 'competencies', 'getAll'); let delSubs = 0, delComps = 0; for(const sub of subs) { for(const c of allComps.filter(c => c.subjectId === sub.id)) { await dbOp('readwrite', 'competencies', 'delete', c.id); delComps++; } await dbOp('readwrite', 'subjects', 'delete', sub.id); delSubs++; } renderSubjects(); showToast(`कक्षा ${grade}: ${delSubs} विषय, ${delComps} सिकाइ उपलब्धि मेटाइयो`); }
+async function exportCompetenciesToExcel() { const grade = currentSubGrade; const subs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: grade}); const allComps = await dbOp('readonly', 'competencies', 'getAll'); if(subs.length === 0) { showToast('कुनै विषय छैन', 'warning'); return; } const data = [['Subject', 'Theme', 'Competency']]; subs.forEach(sub => { allComps.filter(c => c.subjectId === sub.id).forEach(c => data.push([sub.name, c.theme, c.description])); }); const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 20}, {wch: 30}, {wch: 60}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, `Grade${grade}`); XLSX.writeFile(wb, `competencies_grade${grade}.xlsx`); showToast(`${data.length - 1} सिकाइ उपलब्धि निर्यात भयो`); }
+function downloadCompetencyTemplate() { const data = [['Subject', 'Theme', 'Competency'], ['नेपाली', 'म र मेरो परिवार', 'आफ्नो नाम, ठेगाना र परिचय दिन'], ['English', 'Me and my family', 'Introduce themselves using simple words'], ['स्थानीय विषय', 'स्थानीय भाषा', 'स्थानीय भाषामा सरल संवाद गर्न'], ['स्थानीय विषय', 'स्थानीय संस्कृति', 'स्थानीय चाडपर्वको नाम बताउन']]; const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 20}, {wch: 30}, {wch: 60}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Template'); XLSX.writeFile(wb, 'competency_template.xlsx'); }
+document.getElementById('competency-import-file').addEventListener('change', async function(e) { const file = e.target.files[0]; if(!file) return; try { const buf = await file.arrayBuffer(); const wb = XLSX.read(buf); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, defval: ''}); if(rows.length < 2) throw new Error('डाटा भेटिएन'); const headers = rows[0].map(h => String(h).toLowerCase().replace(/[\s._-]/g, '')); const si = headers.findIndex(h => h.includes('subject') || h.includes('विषय')); const ti = headers.findIndex(h => h.includes('theme') || h.includes('विषयक्षेत्र')); const ci = headers.findIndex(h => h.includes('compet') || h.includes('सिकाइ')); if(si < 0 || ci < 0) throw new Error('Subject र Competency अनिवार्य'); const grade = currentSubGrade; const existingSubs = await dbOp('readonly', 'subjects', 'indexGetAll', {indexName: 'grade', value: grade}); const subMap = {}; existingSubs.forEach(s => subMap[s.name] = s.id); const allComps = await dbOp('readonly', 'competencies', 'getAll'); let nSub = 0, nComp = 0, exist = 0; for(let i = 1; i < rows.length; i++) { const r = rows[i]; const subName = String(r[si] || '').trim(); const theme = ti >= 0 ? String(r[ti] || '').trim() : 'सामान्य'; const comp = String(r[ci] || '').trim(); if(!subName || !comp) continue; let subId = subMap[subName]; if(!subId) { subId = genId(); await dbOp('readwrite', 'subjects', 'put', {id: subId, grade, name: subName}); subMap[subName] = subId; nSub++; } const dup = allComps.find(c => c.subjectId === subId && c.description === comp); if(!dup) { await dbOp('readwrite', 'competencies', 'put', { id: genId(), subjectId: subId, theme: theme || 'सामान्य', description: comp }); nComp++; } else { exist++; } } await renderSubjects(); showToast(`✅ ${nComp} नयाँ${nSub ? `, ${nSub} नयाँ विषय` : ''}${exist ? `, ${exist} पहिले नै थिए` : ''}`); } catch(err) { showToast('Import असफल: ' + err.message, 'error'); } this.value = ''; });
+
+// ============================================================
+// PROFILE
+// ============================================================
+async function renderProfile() {
+    if(!currentUser) return;
+    const users = await dbOp('readonly', 'users', 'getAll'); const freshUser = users.find(u => u.id === currentUser.id); if(freshUser) currentUser = freshUser;
+    document.getElementById('profile-avatar').textContent = currentUser.role === 'admin' ? '👑' : '👨‍🏫';
+    document.getElementById('profile-display-name').textContent = currentUser.fullname;
+    document.getElementById('profile-display-role').textContent = currentUser.role === 'admin' ? '👑 Admin' : '👨‍🏫 Teacher';
+    document.getElementById('prof-fullname').textContent = currentUser.fullname;
+    document.getElementById('prof-username').textContent = currentUser.username;
+    document.getElementById('prof-role').textContent = currentUser.role === 'admin' ? 'Admin (पूर्ण पहुँच)' : 'User (शिक्षक)';
+    const created = currentUser.createdAt ? new Date(currentUser.createdAt).toLocaleDateString('en-GB') : 'अज्ञात';
+    document.getElementById('prof-created').textContent = created;
+    document.getElementById('prof-edit-name').value = currentUser.fullname;
+    await renderProfileStats(); renderProfileSubjects(); renderProfileAccess();
+    if(currentUser.role === 'admin') { document.getElementById('profile-stats-card').style.display = 'block'; document.getElementById('profile-subjects-card').style.display = 'none'; document.getElementById('profile-access-card').style.display = 'none'; } else { document.getElementById('profile-stats-card').style.display = 'block'; document.getElementById('profile-subjects-card').style.display = 'block'; document.getElementById('profile-access-card').style.display = 'block'; }
+}
+async function renderProfileStats() {
+    let assessments = await dbOp('readonly', 'assessments', 'getAll'); assessments = assessments.filter(matchYear);
+    let students = await dbOp('readonly', 'students', 'getAll'); students = students.filter(matchYear);
+    let myAssessments = assessments; let myStudents = students; let mySubjectCount = 0; let myGradeSet = new Set();
+    if(currentUser.role === 'admin') { mySubjectCount = (await dbOp('readonly', 'subjects', 'getAll')).length; students.forEach(s => myGradeSet.add(s.grade)); } else { const mySubjects = currentUser.subjects || []; const mySubIds = mySubjects.map(s => s.subjectId); myAssessments = assessments.filter(a => mySubIds.includes(a.subjectId)); const grades = new Set(mySubjects.map(s => s.grade)); myStudents = students.filter(s => grades.has(s.grade)); mySubjectCount = mySubjects.length; mySubjects.forEach(s => myGradeSet.add(s.grade)); }
+    document.getElementById('prof-stat-assessments').textContent = myAssessments.length; document.getElementById('prof-stat-students').textContent = myStudents.length; document.getElementById('prof-stat-subjects').textContent = mySubjectCount; document.getElementById('prof-stat-classes').textContent = myGradeSet.size;
+}
+function renderProfileSubjects() {
+    const container = document.getElementById('profile-subjects-list'); container.innerHTML = '';
+    if(currentUser.role === 'admin') { container.innerHTML = '<p style="color:var(--text-muted);font-size:0.9rem;">Admin लाई सबै विषयहरूमा पहुँच छ।</p>'; return; }
+    const subjects = currentUser.subjects || []; if(subjects.length === 0) { container.innerHTML = '<p style="color:var(--text-muted);font-size:0.9rem;">कुनै विषय तोकिएको छैन।</p>'; return; }
+    const byGrade = {}; subjects.forEach(s => { if(!byGrade[s.grade]) byGrade[s.grade] = []; byGrade[s.grade].push(s.subjectName); });
+    let html = ''; Object.keys(byGrade).sort().forEach(grade => { html += `<div style="margin-bottom:0.75rem;"><div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);margin-bottom:0.35rem;">कक्षा ${grade}:</div><div class="profile-subjects">${byGrade[grade].map(name => `<span class="profile-subject-badge">${name}</span>`).join('')}</div></div>`; }); container.innerHTML = html;
+}
+function renderProfileAccess() {
+    const container = document.getElementById('profile-access-list');
+    if(currentUser.role === 'admin') { container.innerHTML = '<p style="color:var(--text-muted);font-size:0.9rem;">Admin लाई सबै sections मा पहुँच छ।</p>'; return; }
+    const access = currentUser.access || {};
+    const items = [ { key: 'dashboard', icon: '📊', label: 'ड्यासबोर्ड' }, { key: 'students', icon: '👨‍🎓', label: 'विद्यार्थी' }, { key: 'assessment', icon: '✏️', label: 'मूल्याङ्कन' }, { key: 'remedial', icon: '🩺', label: 'थप सहयोग' }, { key: 'reports', icon: '📄', label: 'प्रतिवेदन' }, { key: 'mark-ledger', icon: '📋', label: 'मार्क लेजर' }, { key: 'subjects', icon: '📚', label: 'विषय' } ];
+    let html = '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem;">';
+    items.forEach(item => { const hasIt = item.key === 'dashboard' || item.key === 'assessment' ? access[item.key] !== false : access[item.key] === true; html += `<div style="padding:0.6rem;background:${hasIt ? '#d1fae5' : '#f3f4f6'};border-radius:6px;font-size:0.85rem;display:flex;align-items:center;gap:0.5rem;"><span>${item.icon}</span><span style="flex:1;">${item.label}</span><span style="font-weight:bold;color:${hasIt ? '#065f46' : '#9ca3af'};">${hasIt ? '✓' : '✗'}</span></div>`; });
+    html += '</div>'; container.innerHTML = html;
+}
+document.getElementById('profile-edit-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const newName = document.getElementById('prof-edit-name').value.trim(); if(!newName) { showToast('नाम खाली हुन सक्दैन', 'error'); return; }
+    const users = await dbOp('readonly', 'users', 'getAll'); const user = users.find(u => u.id === currentUser.id); if(!user) { showToast('प्रयोगकर्ता भेटिएन', 'error'); return; }
+    user.fullname = newName; await dbOp('readwrite', 'users', 'put', user); currentUser = user; showToast('✅ नाम अपडेट भयो'); await renderProfile(); document.getElementById('sb-user-name').textContent = newName;
+});
+document.getElementById('pwd-new').addEventListener('input', (e) => {
+    const pwd = e.target.value; const bar = document.getElementById('pwd-strength-bar'); const hint = document.getElementById('pwd-hint'); bar.className = 'password-strength-bar';
+    if(pwd.length === 0) { bar.style.width = '0%'; hint.textContent = 'पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ'; hint.style.color = 'var(--text-muted)'; return; }
+    let score = 0; if(pwd.length >= 6) score++; if(pwd.length >= 8) score++; if(/[A-Z]/.test(pwd)) score++; if(/[0-9]/.test(pwd)) score++; if(/[^A-Za-z0-9]/.test(pwd)) score++;
+    if(score <= 2) { bar.classList.add('weak'); hint.textContent = '🔴 कमजोर'; hint.style.color = 'var(--danger)'; } else if(score <= 3) { bar.classList.add('medium'); hint.textContent = '🟡 मध्यम'; hint.style.color = 'var(--warning)'; } else { bar.classList.add('strong'); hint.textContent = '🟢 बलियो'; hint.style.color = 'var(--secondary)'; }
+});
+document.getElementById('password-change-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const currentPwd = document.getElementById('pwd-current').value; const newPwd = document.getElementById('pwd-new').value; const confirmPwd = document.getElementById('pwd-confirm').value;
+    if(newPwd.length < 6) { showToast('नयाँ पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ', 'error'); return; } if(newPwd !== confirmPwd) { showToast('नयाँ पासवर्डहरू मिलेनन्', 'error'); return; } if(currentPwd === newPwd) { showToast('नयाँ पासवर्ड फरक हुनुपर्छ', 'error'); return; }
+    const users = await dbOp('readonly', 'users', 'getAll'); const user = users.find(u => u.id === currentUser.id); if(!user) { showToast('प्रयोगकर्ता भेटिएन', 'error'); return; }
+    const currentHash = await hashPassword(currentPwd); if(user.password !== currentHash) { showToast('हालको पासवर्ड गलत छ', 'error'); return; }
+    user.password = await hashPassword(newPwd); await dbOp('readwrite', 'users', 'put', user); document.getElementById('password-change-form').reset(); document.getElementById('pwd-strength-bar').className = 'password-strength-bar'; document.getElementById('pwd-strength-bar').style.width = '0%'; document.getElementById('pwd-hint').textContent = 'पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ'; document.getElementById('pwd-hint').style.color = 'var(--text-muted)'; showToast('✅ पासवर्ड परिवर्तन भयो');
+});
+
+// ============================================================
+// BACKUP/RESTORE
+// ============================================================
+async function exportData() {
+    try {
+        const data = {
+            settings: await dbOp('readonly', 'settings', 'getAll'),
+            users: await dbOp('readonly', 'users', 'getAll'),
+            students: await dbOp('readonly', 'students', 'getAll'),
+            subjects: await dbOp('readonly', 'subjects', 'getAll'),
+            competencies: await dbOp('readonly', 'competencies', 'getAll'),
+            assessments: await dbOp('readonly', 'assessments', 'getAll')
+        };
+        const b = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+        const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = `backup_${new Date().toISOString().split('T')[0]}.json`; a.click(); URL.revokeObjectURL(u); showToast('ब्याकअप डाउनलोड');
+    } catch(e) { showToast('त्रुटि: ' + e.message, 'error'); }
+}
+function importData() {
+    const fi = document.getElementById('import-file'); if(!fi.files.length) { showToast('JSON फाइल छान्नुहोस्', 'warning'); return; }
+    const r = new FileReader();
+    r.onload = async (e) => {
+        try {
+            const d = JSON.parse(e.target.result); if(!confirm('हालको सबै डाटा मेटिन्छ। पक्का हो?')) return;
+            for(const store of ['settings', 'users', 'students', 'subjects', 'competencies', 'assessments']) { await dbOp('readwrite', store, 'clear'); }
+            for(const store of ['settings', 'users', 'students', 'subjects', 'competencies', 'assessments']) { for(const x of (d[store] || [])) await dbOp('readwrite', store, 'put', x); }
+            showToast('रिस्टोर सफल!'); setTimeout(() => location.reload(), 1500);
+        } catch(err) { showToast('फाइल पढ्न सकिएन', 'error'); }
+    };
+    r.readAsText(fi.files[0]);
+}
+
+// ============================================================
+// INIT
+// ============================================================
+window.addEventListener('DOMContentLoaded', async () => {
+
+// नेपाली महिनाको नाम र अङ्कहरू
+    const BS_MONTHS = ["वैशाख", "जेठ", "असार", "साउन", "भदौ", "असोज", "कार्तिक", "मङ्सिर", "पुष", "माघ", "फागुन", "चैत"];
+    const nepaliDigits = ['०','१','२','३','४','५','६','७','८','९'];
+    function toNepaliNum(num) { return num.toString().replace(/[0-9]/g, d => nepaliDigits[d]); }
+
+    // आजको मिति निकालेर हेडरमा देखाउने
+    const todayBS = adToBS(new Date());
+    const monthName = BS_MONTHS[todayBS.month - 1];
+    const nepaliYear = toNepaliNum(todayBS.year);
+    const nepaliDay = toNepaliNum(todayBS.day);
+    const dateSpan = document.getElementById('header-current-date');
+    if(dateSpan) {
+        dateSpan.textContent = `${nepaliYear} ${monthName} ${nepaliDay} |`;
+    }
+    // Nav links
+    document.querySelectorAll('.nav-link').forEach(link => {
+        link.addEventListener('click', (e) => { e.preventDefault(); const t = e.target.getAttribute('data-target'); if(t) navigateTo(t); });
+    });
+    
+    const overlay = document.getElementById('mobile-overlay'); if(overlay) overlay.addEventListener('click', closeSidebar);
+    const searchTeacher = document.getElementById('search-teacher'); if(searchTeacher) searchTeacher.addEventListener('input', renderTeacherView);
+    
+    try {
+        let waited = 0; while(!window.firebaseReady && waited < 10000) { await new Promise(r => setTimeout(r, 100)); waited += 100; }
+        if(!window.firebaseReady) { throw new Error('Firebase load हुन सकेन। Internet check गर्नुहोस्।'); }
+        
+        await createDefaultAdmin();
+        await seedCurriculum();
+        
+        const savedId = sessionStorage.getItem('currentUserId');
+        if(savedId) {
+            const users = await dbOp('readonly', 'users', 'getAll'); const u = users.find(x => x.id === savedId);
+            if(u) { currentUser = u; await enterApp(); return; }
+        }
+        
+        document.getElementById('login-screen').style.display = 'flex';
+        document.getElementById('app-container').classList.remove('active');
+    } catch(e) {
+        console.error('App init error:', e);
+        document.getElementById('seed-overlay').classList.remove('active');
+        document.body.innerHTML = `<div style="padding:2rem;text-align:center;"><h2 style="color:#ef4444;">प्रणाली सुरु गर्न समस्या भयो</h2><p style="color:#666;margin-top:1rem;">${e.message}</p><p style="color:#666;margin-top:1rem;">Internet connection check गरी page refresh गर्नुहोस्।</p></div>`;
+    }
+});
+// ============================================================
+// PWA — Service Worker Registration
+// ============================================================
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').then((registration) => {
+                console.log('✅ Service Worker registered:', registration.scope);
+                registration.addEventListener('updatefound', () => {
+                    const newWorker = registration.installing;
+                    newWorker.addEventListener('statechange', () => {
+                        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) { showToast('🔄 नयाँ version उपलब्ध छ — refresh गर्नुहोस्', 'info'); }
+                    });
+                });
+            }).catch((error) => { console.warn('⚠️ Service Worker registration failed:', error); });
+    });
+}
+
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); deferredPrompt = e; console.log('📱 PWA install prompt ready');
+    const installBtnHeader = document.getElementById('pwa-install-btn'); const installBtnLogin = document.getElementById('pwa-login-install-btn');
+    if (installBtnHeader) installBtnHeader.style.display = 'inline-flex'; if (installBtnLogin) installBtnLogin.style.display = 'inline-flex';
+});
+
+window.addEventListener('appinstalled', () => {
+    console.log('✅ PWA installed successfully'); showToast('✅ App install भयो!', 'success'); deferredPrompt = null;
+    const installBtnHeader = document.getElementById('pwa-install-btn'); const installBtnLogin = document.getElementById('pwa-login-install-btn');
+    if (installBtnHeader) installBtnHeader.style.display = 'none'; if (installBtnLogin) installBtnLogin.style.display = 'none';
+});
+
+async function installPWA() {
+    if (!deferredPrompt) { showToast('Install विकल्प उपलब्ध छैन — browser menu बाट install गर्नुहोस्', 'info'); return; }
+    deferredPrompt.prompt(); const { outcome } = await deferredPrompt.userChoice; console.log('Install outcome:', outcome); deferredPrompt = null;
+    if (document.getElementById('pwa-install-btn')) document.getElementById('pwa-install-btn').style.display = 'none';
+    if (document.getElementById('pwa-login-install-btn')) document.getElementById('pwa-login-install-btn').style.display = 'none';
+}
+
+window.addEventListener('online', () => showToast('🌐 Online', 'success'));
+window.addEventListener('offline', () => showToast('📴 Offline mode — data sync हुनेछ', 'warning'));
+</script>
+</body>
+</html>
