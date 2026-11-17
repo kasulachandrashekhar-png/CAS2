@@ -20,42 +20,75 @@
     
     <!-- iOS Splash (optional) -->
     <link rel="apple-touch-startup-image" href="./icons/icon-512.png">
-  
-<script type="module">
+  <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
     import { 
-        initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-        collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc, onSnapshot 
+        initializeFirestore,
+        persistentLocalCache,
+        persistentMultipleTabManager,
+        collection, doc, getDocs, setDoc, 
+        deleteDoc, query, where, getDoc, onSnapshot 
     } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
-    async function initApp() {
-        try {
-            // 🔥 Firebase Hosting Magic: यसले आफैँ कुन स्कुलको Firebase हो भनेर Config तान्छ
-            const response = await fetch('/__/firebase/init.json');
-            if (!response.ok) throw new Error("Firebase config fetch failed.");
-            
-            const firebaseConfig = await response.json();
+    // १. Vite Environment Variables बाट कन्फिगरेसन तान्ने
+const siteSettings = {
+    allowedDomain: import.meta.env.VITE_ALLOWED_DOMAIN,
+    expiryDate: import.meta.env.VITE_EXPIRY_DATE,
+    firebaseConfig: {
+        apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+        authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+        projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+        storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+        messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+        appId: import.meta.env.VITE_FIREBASE_APP_ID
+    }
+};
 
-            // Firebase Initialize गर्ने
-            const app = initializeApp(firebaseConfig);
-            const firestoreDB = initializeFirestore(app, {
-                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-            });
+if (!siteSettings.firebaseConfig.apiKey) {
+    document.body.innerHTML = "<h1 style='color:red; text-align:center; margin-top:50px;'>Configuration Missing!<br>Environment Variables राखिएको छैन।</h1>";
+    throw new Error("ENV configuration is missing.");
+}
 
-            console.log("✅ Firebase initialized automatically for this school's database!");
-
-            window.firestoreDB = firestoreDB;
-            window.fs = { collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc, onSnapshot };
-            window.firebaseReady = true;
-
-        } catch(err) {
-            console.error("Firebase Error: ", err);
-            document.body.innerHTML = "<h2 style='color:red; text-align:center; padding:2rem;'>Database Connection Failed!<br><small>के यो एप Firebase Hosting मा चलिरहेको छ?</small></h2>";
-        }
+    // २. डोमेन सेक्युरिटी चेक (अरूले चोरेर आफ्नो डोमेनमा चलाउन खोजेमा रोक्ने)
+    const currentDomain = window.location.hostname;
+    if (currentDomain !== siteSettings.allowedDomain && currentDomain !== "localhost") {
+        document.body.innerHTML = "<h1 style='color:red; text-align:center; margin-top:50px;'>Unauthorized Domain!<br>यो सिस्टम यहाँ चलाउन अनुमति छैन।</h1>";
+        throw new Error("Unauthorized Domain: " + currentDomain);
     }
 
-    initApp();
-  </script>
+    // ३. Expiry Date चेक गर्ने
+    const today = new Date();
+    const expireDate = new Date(siteSettings.expiryDate);
+
+    if (today > expireDate) {
+        document.body.innerHTML = `
+            <div style="background:rgba(0,0,0,0.9); color:white; height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:2rem;">
+                <h1 style="color:#ef4444; font-size:4rem; margin-bottom:1rem;">⚠️</h1>
+                <h2 style="font-size:2rem; margin-bottom:1rem;">तपाईंको सिस्टमको म्याद समाप्त भयो!</h2>
+                <p style="font-size:1.1rem; color:#d1d5db; max-width:500px;">
+                    यस प्रणालीको प्रयोग अवधि (${siteSettings.expiryDate}) मा समाप्त भएको छ। सेवा नवीकरणको लागि एडमिनलाई सम्पर्क गर्नुहोस्।
+                </p>
+            </div>
+        `;
+        throw new Error("System Expired on " + siteSettings.expiryDate);
+    }
+
+    // ४. सबै कुरा ठीक छ भने मात्र Firebase Initialize गर्ने
+    const app = initializeApp(siteSettings.firebaseConfig);
+
+    const firestoreDB = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager()
+        })
+    });
+
+    console.log("✅ Firebase initialized successfully for domain: " + currentDomain);
+
+    window.firestoreDB = firestoreDB;
+    window.fs = { collection, doc, getDocs, setDoc, deleteDoc, query, where, getDoc, onSnapshot };
+    window.activeConfig = siteSettings.firebaseConfig;    
+    window.firebaseReady = true;
+</script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     
     <style>
@@ -405,6 +438,7 @@
             <a href="#settings" class="nav-link admin-only" data-target="settings">⚙️ सेटिङ</a>
             <a href="#data-sync" class="nav-link admin-only" data-target="data-sync">💾 ब्याकअप</a>
             <a href="#" class="logout-link" onclick="logout(event)">🚪 लगआउट</a>
+<a href="#messages" class="nav-link" data-target="messages">✉️ सन्देशहरू</a>
         </nav>
     </aside>
 
@@ -441,6 +475,7 @@
         <div class="content-area">
             <!-- DASHBOARD -->
             <section id="dashboard" class="view-section active">
+<div id="expiry-info-card" class="card admin-only" style="display:none; margin-bottom:1rem;"></div>
                 <div class="card bg-gray-50"><p style="margin:0;font-size:0.85rem;" id="welcome-message">स्वागत छ!</p></div>
                 <div class="dashboard-grid">
                     <div class="stat-card"><h3 id="stat-total-students">०</h3><p>जम्मा विद्यार्थी</p></div>
@@ -590,7 +625,24 @@
                 </div>
                 <div id="print-area" class="card mt-4" style="min-height:200px;display:none;background:white;color:black;"></div>
             </section>
-
+<!-- MESSAGES -->
+<section id="messages" class="view-section">
+    <div class="card bg-gray-50">
+        <h3 class="card-title">✉️ सन्देश पठाउनुहोस्</h3>
+        <form id="message-form">
+            <div class="form-group">
+                <textarea id="msg-content" class="form-control" rows="3" placeholder="आफ्नो समस्या, सुझाव वा जानकारी लेख्नुहोस्..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">सन्देश पठाउनुहोस्</button>
+        </form>
+    </div>
+    <div class="card mt-4">
+        <h3 class="card-title">💬 सन्देश विवरण (च्याट)</h3>
+        <div id="message-list" style="max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding-right: 0.5rem;">
+            <!-- सन्देशहरू यहाँ देखिनेछन् -->
+        </div>
+    </div>
+</section>
             <!-- PROFILE -->
             <section id="profile" class="view-section">
                 <div class="profile-header">
@@ -760,7 +812,7 @@
 
             <!-- SETTINGS -->
             <section id="settings" class="view-section">
-                <div id="expiry-info-card" class="card admin-only" style="display:none; margin-bottom:1rem;"></div>
+               
                 <div class="card">
                     <h3 class="card-title">⚙️ विद्यालय सेटिङ (सत्र व्यवस्थापन)</h3>
                     <form id="settings-form">
@@ -1203,6 +1255,7 @@ async function navigateTo(viewId) {
     if(viewId === 'teacher-view') await renderTeacherView();
     if(viewId === 'subjects') await renderSubjects();
     if(viewId === 'profile') await renderProfile();
+if(viewId === 'messages') await renderMessages();
 }
 
 // ============================================================
@@ -1230,7 +1283,7 @@ async function startImpersonate(userId) {
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = 'none'; });
     document.querySelectorAll('.nav-link').forEach(el => {
         const target = el.getAttribute('data-target'); if(el.classList.contains('admin-only')) return;
-        if(target === 'dashboard' || target === 'assessment' || target === 'profile') { el.style.display = 'block'; } else if(target === 'teacher-view') { el.style.display = 'none'; } else { el.style.display = hasAccessTo(target) ? 'block' : 'none'; }
+        if(target === 'dashboard' || target === 'assessment' || target === 'profile' || target === 'messages') { el.style.display = 'block'; } else if(target === 'teacher-view') { el.style.display = 'none'; } else { el.style.display = hasAccessTo(target) ? 'block' : 'none'; }
     });
     await renderDashboard(); await navigateTo('dashboard'); showToast(`अब ${teacher.fullname} को view हेर्दै`, 'info');
 }
@@ -1310,7 +1363,23 @@ document.getElementById('student-import-file').addEventListener('change', async 
 // ============================================================
 // ASSESSMENT
 // ============================================================
-function resetAssessmentForm() { document.getElementById('ass-grade').value = ''; document.getElementById('ass-student').innerHTML = '<option value="">--</option>'; document.getElementById('ass-student').disabled = true; document.getElementById('ass-subject').innerHTML = '<option value="">--</option>'; document.getElementById('ass-subject').disabled = true; document.getElementById('assessment-entry-area').classList.add('hidden'); }
+function resetAssessmentForm() { 
+    // शिक्षकको पहुँच अनुसार कक्षा ड्रपडाउन बनाउने
+    const gradeSelect = document.getElementById('ass-grade');
+    gradeSelect.innerHTML = '<option value="">-- छान्नुहोस् --</option>';
+    const allowedGrades = getAllowedGrades();
+    const nepaliG = { '1':'१', '2':'२', '3':'३', '4':'४', '5':'५' };
+    
+    allowedGrades.forEach(g => {
+        gradeSelect.innerHTML += `<option value="${g}">${nepaliG[g] || g}</option>`;
+    });
+
+    document.getElementById('ass-student').innerHTML = '<option value="">--</option>'; 
+    document.getElementById('ass-student').disabled = true; 
+    document.getElementById('ass-subject').innerHTML = '<option value="">--</option>'; 
+    document.getElementById('ass-subject').disabled = true; 
+    document.getElementById('assessment-entry-area').classList.add('hidden'); 
+}
 document.getElementById('ass-grade').addEventListener('change', async (e) => {
     const g = e.target.value; const stSel = document.getElementById('ass-student'); const suSel = document.getElementById('ass-subject');
     stSel.innerHTML = '<option value="">-- विद्यार्थी --</option>'; suSel.innerHTML = '<option value="">-- विषय --</option>';
@@ -1877,6 +1946,67 @@ async function installPWA() {
 
 window.addEventListener('online', () => showToast('🌐 Online', 'success'));
 window.addEventListener('offline', () => showToast('📴 Offline mode — data sync हुनेछ', 'warning'));
+// सन्देश पठाउने कार्य
+document.getElementById('message-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const content = document.getElementById('msg-content').value.trim();
+    if(!content) return;
+    
+    const msg = {
+        id: genId(),
+        senderId: currentUser.id,
+        senderName: currentUser.fullname,
+        content: content,
+        timestamp: Date.now(),
+        replyTo: null
+    };
+    
+    await dbOp('readwrite', 'messages', 'add', msg);
+    document.getElementById('message-form').reset();
+    showToast('सन्देश पठाइयो', 'success');
+    renderMessages();
+});
+
+// सन्देश देखाउने कार्य
+async function renderMessages() {
+    let allMessages = await dbOp('readonly', 'messages', 'getAll');
+    allMessages.sort((a, b) => b.timestamp - a.timestamp); // नयाँ म्यासेज माथि देखाउन
+    
+    const msgContainer = document.getElementById('message-list');
+    msgContainer.innerHTML = '';
+    
+    if(allMessages.length === 0) {
+        msgContainer.innerHTML = '<p class="text-muted text-center" style="font-size:0.85rem;">कुनै सन्देश छैन।</p>';
+        return;
+    }
+
+    allMessages.forEach(msg => {
+        // एडमिनले सबैको देख्छ, शिक्षकले आफ्नो मात्र देख्छन्
+        if(currentUser.role !== 'admin' && msg.senderId !== currentUser.id) return;
+
+        const date = new Date(msg.timestamp).toLocaleString('en-GB');
+        const isAdmin = msg.senderId === 'admin_id_here'; // पछि एडमिनको ID सँग म्याच गराउन सकिन्छ
+        const bg = msg.senderId === currentUser.id ? '#eff6ff' : '#f9fafb';
+        const border = msg.senderId === currentUser.id ? 'var(--primary)' : 'var(--border)';
+
+        msgContainer.innerHTML += `
+            <div style="background:${bg}; border: 1px solid ${border}; padding: 0.75rem; border-radius: 8px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:0.25rem;">
+                    <strong style="font-size:0.85rem;">${msg.senderName}</strong>
+                    <span style="font-size:0.7rem; color:var(--text-muted);">${date}</span>
+                </div>
+                <div style="font-size:0.9rem;">${msg.content}</div>
+                ${currentUser.role === 'admin' ? `<button class="btn btn-outline btn-sm mt-4" style="padding: 0.15rem 0.4rem; font-size: 0.7rem;" onclick="deleteMessage('${msg.id}')">🗑️ मेटाउनुहोस्</button>` : ''}
+            </div>
+        `;
+    });
+}
+
+async function deleteMessage(id) {
+    if(!confirm('यो सन्देश मेटाउन पक्का हो?')) return;
+    await dbOp('readwrite', 'messages', 'delete', id);
+    renderMessages();
+}
 </script>
 </body>
 </html>
