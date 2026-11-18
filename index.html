@@ -82,6 +82,8 @@ const auth = getAuth(app);
     const provider = new GoogleAuthProvider();
     window.firebaseAuth = auth;
     window.googleProvider = provider;
+window.signInWithPopup = signInWithPopup; // यो थप्नुहोस्
+window.signOut = signOut;                 // यो थप्नुहोस्
 
     const firestoreDB = initializeFirestore(app, {
         localCache: persistentLocalCache({
@@ -1055,7 +1057,7 @@ document.getElementById('google-login-btn').addEventListener('click', async () =
     errDiv.classList.remove('show');
     try {
         // गुगल पपअप खोल्ने
-        const result = await window.firebaseAuth.signInWithPopup(window.googleProvider);
+       const result = await window.signInWithPopup(window.firebaseAuth, window.googleProvider);
         const userEmail = result.user.email;
         const users = await dbOp('readonly', 'users', 'getAll');
         
@@ -1087,7 +1089,7 @@ document.getElementById('google-login-btn').addEventListener('click', async () =
             sessionStorage.setItem('currentUserId', existingUser.id);
             await enterApp();
         } else {
-            await window.firebaseAuth.signOut(); // डाटाबेसमा नभए बाहिर निकाल्दिने
+            await window.signOut(window.firebaseAuth); // डाटाबेसमा नभए बाहिर निकाल्दिने
             errDiv.textContent = '❌ तपाईंको इमेल यो प्रणालीमा दर्ता छैन। कृपया एडमिनलाई सम्पर्क गर्नुहोस्।';
             errDiv.classList.add('show');
         }
@@ -1101,7 +1103,7 @@ document.getElementById('google-login-btn').addEventListener('click', async () =
 // पुरानो logout फङ्सनलाई यो नयाँ फङ्सनले Replace गर्नुहोस्:
 async function logout(e) {
     if(e) e.preventDefault(); if(!confirm('लगआउट गर्न पक्का हो?')) return;
-    await window.firebaseAuth.signOut(); // गुगलबाट पनि साइन-आउट गर्ने
+    await window.signOut(window.firebaseAuth); // गुगलबाट पनि साइन-आउट गर्ने
     currentUser = null; sessionStorage.removeItem('currentUserId');
     document.getElementById('app-container').classList.remove('active'); 
     document.getElementById('login-screen').style.display = 'flex';
