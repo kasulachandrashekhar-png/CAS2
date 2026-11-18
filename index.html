@@ -1856,7 +1856,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         let waited = 0; while(!window.firebaseReady && waited < 10000) { await new Promise(r => setTimeout(r, 100)); waited += 100; }
         if(!window.firebaseReady) { throw new Error('Firebase load हुन सकेन। Internet check गर्नुहोस्।'); }
         
-        await createDefaultAdmin();
+        
         await seedCurriculum();
         
         const savedId = sessionStorage.getItem('currentUserId');
