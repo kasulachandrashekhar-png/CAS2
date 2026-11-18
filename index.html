@@ -20,7 +20,8 @@
 <link rel="apple-touch-startup-image" href="/icons/icon-512.png">
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
     import { 
         initializeFirestore,
         persistentLocalCache,
@@ -77,6 +78,10 @@ if (!siteSettings.firebaseConfig.apiKey) {
 
     // ४. सबै कुरा ठीक छ भने मात्र Firebase Initialize गर्ने
     const app = initializeApp(siteSettings.firebaseConfig);
+const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    window.firebaseAuth = auth;
+    window.googleProvider = provider;
 
     const firestoreDB = initializeFirestore(app, {
         localCache: persistentLocalCache({
@@ -387,11 +392,12 @@ if (!siteSettings.firebaseConfig.apiKey) {
                 <p>कक्षा १-५</p>
             </div>
             <div id="login-error" class="login-error"></div>
-            <form id="login-form">
-                <div class="form-group"><label>👤 प्रयोगकर्ता नाम</label><input type="text" id="login-username" class="form-control" required></div>
-                <div class="form-group"><label>🔒 पासवर्ड</label><input type="password" id="login-password" class="form-control" required></div>
-                <button type="submit" class="login-btn" style="margin-bottom:1rem;">लगइन गर्नुहोस्</button>
-            </form>
+            <div style="text-align: center; margin-bottom: 1.5rem;">
+                <button id="google-login-btn" class="login-btn" style="background-color: #ea4335; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+                    Google बाट लगइन गर्नुहोस्
+                </button>
+            </div>
             <button id="pwa-login-install-btn" class="pwa-login-install-btn" onclick="installPWA()">
                 📱 Install App (होम स्क्रिनमा राख्नुहोस्)
             </button>
@@ -656,7 +662,7 @@ if (!siteSettings.firebaseConfig.apiKey) {
                     <h3 class="card-title">📋 व्यक्तिगत जानकारी</h3>
                     <div class="profile-info-grid">
                         <div class="profile-info-item"><div class="label">पूरा नाम</div><div class="value" id="prof-fullname">--</div></div>
-                        <div class="profile-info-item"><div class="label">Username</div><div class="value" id="prof-username">--</div></div>
+                        <div class="profile-info-item"><div class="label">Username</div><div class="value" id="prof-email">--</div></div>
                         <div class="profile-info-item"><div class="label">भूमिका</div><div class="value" id="prof-role">--</div></div>
                         <div class="profile-info-item"><div class="label">दर्ता मिति</div><div class="value" id="prof-created">--</div></div>
                     </div>
@@ -666,20 +672,8 @@ if (!siteSettings.firebaseConfig.apiKey) {
                     <form id="profile-edit-form">
                         <div class="form-group"><label>पूरा नाम</label><input type="text" id="prof-edit-name" class="form-control" required></div>
                         <button type="submit" class="btn btn-primary btn-block">नाम अपडेट गर्नुहोस्</button>
-                    </form>
-                </div>
-                <div class="card" style="border-left: 4px solid var(--warning);">
-                    <h3 class="card-title">🔒 पासवर्ड परिवर्तन</h3>
-                    <form id="password-change-form">
-                        <div class="form-group"><label>हालको पासवर्ड *</label><input type="password" id="pwd-current" class="form-control" required></div>
-                        <div class="form-group"><label>नयाँ पासवर्ड *</label><input type="password" id="pwd-new" class="form-control" required>
-                            <div class="password-strength"><div class="password-strength-bar" id="pwd-strength-bar"></div></div>
-                            <div class="password-hint" id="pwd-hint">कम्तीमा ६ अक्षर</div>
-                        </div>
-                        <div class="form-group"><label>नयाँ पासवर्ड पुष्टि *</label><input type="password" id="pwd-confirm" class="form-control" required></div>
-                        <button type="submit" class="btn btn-warning btn-block">🔐 पासवर्ड परिवर्तन गर्नुहोस्</button>
-                    </form>
-                </div>
+                    </form> <!-- यो थपियो -->
+                </div>  <!-- यो थपियो -->
                 <div id="profile-stats-card" class="card">
                     <h3 class="card-title">📊 मेरो गतिविधि</h3>
                     <div class="profile-stats">
@@ -730,12 +724,12 @@ if (!siteSettings.firebaseConfig.apiKey) {
                     <h3 class="card-title" id="user-form-title">नयाँ प्रयोगकर्ता</h3>
                     <form id="user-form">
                         <input type="hidden" id="usr-id">
-                        <div class="form-row">
+                        
+<div class="form-row">
                             <div class="form-group"><label>पूरा नाम *</label><input type="text" id="usr-fullname" class="form-control" required></div>
-                            <div class="form-group"><label>Username *</label><input type="text" id="usr-username" class="form-control" required></div>
+                            <div class="form-group"><label>Email Address *</label><input type="email" id="usr-email" class="form-control" required placeholder="teacher@gmail.com"></div>
                         </div>
                         <div class="form-row">
-                            <div class="form-group"><label>पासवर्ड *</label><input type="text" id="usr-password" class="form-control" required></div>
                             <div class="form-group"><label>भूमिका</label>
                                 <select id="usr-role" class="form-control" required>
                                     <option value="user">User (शिक्षक)</option>
@@ -1051,44 +1045,70 @@ async function seedCurriculum() {
     document.getElementById('seed-overlay').classList.remove('active');
 }
 
+
 // ============================================================
-// AUTHENTICATION
+// GOOGLE AUTHENTICATION & WHITELIST
 // ============================================================
-async function hashPassword(pwd) {
-    let hash = 0; const str = 'nepal_salt_' + pwd;
-    for(let i = 0; i < str.length; i++) { hash = ((hash << 5) - hash) + str.charCodeAt(i); hash = hash & hash; }
-    return 'h_' + Math.abs(hash).toString(36);
-}
-async function createDefaultAdmin() {
-    const users = await dbOp('readonly', 'users', 'getAll');
-    if(users.length === 0) {
-        await dbOp('readwrite', 'users', 'put', {
-            id: genId(), fullname: 'प्रधानाध्यापक', username: 'admin',
-            password: await hashPassword('admin123'), role: 'admin', subjects: [],
-            access: { dashboard: true, assessment: true }, createdAt: Date.now()
-        });
-    }
-}
-document.getElementById('login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const username = document.getElementById('login-username').value.trim();
-    const password = document.getElementById('login-password').value;
+const DEV_EMAIL = "kasulachandrashekhar@gmail.com"; 
+document.getElementById('google-login-btn').addEventListener('click', async () => {
     const errDiv = document.getElementById('login-error');
+    errDiv.classList.remove('show');
     try {
+        // गुगल पपअप खोल्ने
+        const result = await window.firebaseAuth.signInWithPopup(window.googleProvider);
+        const userEmail = result.user.email;
         const users = await dbOp('readonly', 'users', 'getAll');
-        const pwdHash = await hashPassword(password);
-        const user = users.find(u => u.username === username && u.password === pwdHash);
-        if(!user) { errDiv.textContent = '❌ गलत username वा password'; errDiv.classList.add('show'); return; }
-        errDiv.classList.remove('show'); currentUser = user; sessionStorage.setItem('currentUserId', user.id);
-        await enterApp();
-    } catch(err) { errDiv.textContent = '❌ त्रुटि: ' + err.message; errDiv.classList.add('show'); }
+        
+        // १. के यो Developer (तपाईं) हो?
+        if (userEmail === DEV_EMAIL) {
+            currentUser = { id: 'dev_super', fullname: 'Developer', email: userEmail, role: 'admin', access: {} };
+            sessionStorage.setItem('currentUserId', currentUser.id);
+            await enterApp();
+            return;
+        }
+
+        // २. Bootstrap Logic: यदि स्कुलको डाटाबेसमा कोही पनि छैन भने, पहिलो लगइन गर्नेलाई स्वतः Admin बनाउने
+        if (users.length === 0) {
+            const newAdmin = {
+                id: genId(), fullname: result.user.displayName || 'School Admin',
+                email: userEmail, role: 'admin', subjects: [], access: {}, createdAt: Date.now()
+            };
+            await dbOp('readwrite', 'users', 'put', newAdmin);
+            currentUser = newAdmin;
+            sessionStorage.setItem('currentUserId', newAdmin.id);
+            await enterApp();
+            return;
+        }
+
+        // ३. Whitelist Check: यदि युजर डाटाबेसमा छ भने मात्र भित्र जान दिने
+        const existingUser = users.find(u => u.email === userEmail);
+        if (existingUser) {
+            currentUser = existingUser;
+            sessionStorage.setItem('currentUserId', existingUser.id);
+            await enterApp();
+        } else {
+            await window.firebaseAuth.signOut(); // डाटाबेसमा नभए बाहिर निकाल्दिने
+            errDiv.textContent = '❌ तपाईंको इमेल यो प्रणालीमा दर्ता छैन। कृपया एडमिनलाई सम्पर्क गर्नुहोस्।';
+            errDiv.classList.add('show');
+        }
+    } catch(err) {
+        console.error(err);
+        errDiv.textContent = '❌ लगइन असफल: ' + err.message;
+        errDiv.classList.add('show');
+    }
 });
-function logout(e) {
+
+// पुरानो logout फङ्सनलाई यो नयाँ फङ्सनले Replace गर्नुहोस्:
+async function logout(e) {
     if(e) e.preventDefault(); if(!confirm('लगआउट गर्न पक्का हो?')) return;
+    await window.firebaseAuth.signOut(); // गुगलबाट पनि साइन-आउट गर्ने
     currentUser = null; sessionStorage.removeItem('currentUserId');
-    document.getElementById('app-container').classList.remove('active'); document.getElementById('login-screen').style.display = 'flex';
-    document.getElementById('login-form').reset(); document.getElementById('login-error').classList.remove('show');
+    document.getElementById('app-container').classList.remove('active'); 
+    document.getElementById('login-screen').style.display = 'flex';
+    document.getElementById('login-error').classList.remove('show');
 }
+
+
 function hasAccessToSubject(subjectId, grade) {
     if(!currentUser) return false; if(currentUser.role === 'admin') return true;
     if(!currentUser.subjects || currentUser.subjects.length === 0) return false;
@@ -1561,10 +1581,10 @@ function showUserForm() {
     document.getElementById('usr-id').value = ''; document.getElementById('user-form-title').textContent = 'नयाँ प्रयोगकर्ता';
     
     // नयाँ बनाउँदा बाकसहरू खुल्ला राख्ने
-    document.getElementById('usr-username').disabled = false;
+    document.getElementById('usr-email').disabled = false;
     document.getElementById('usr-role').disabled = false;
     
-    document.getElementById('usr-password').required = true; document.getElementById('acc-dashboard').checked = true; document.getElementById('acc-students').checked = false; document.getElementById('acc-assessment').checked = true; document.getElementById('acc-remedial').checked = false; document.getElementById('acc-reports').checked = false; document.getElementById('acc-mark-ledger').checked = false; document.getElementById('acc-subjects').checked = false;
+    document.getElementById('acc-dashboard').checked = true; document.getElementById('acc-students').checked = false; document.getElementById('acc-assessment').checked = true; document.getElementById('acc-remedial').checked = false; document.getElementById('acc-reports').checked = false; document.getElementById('acc-mark-ledger').checked = false; document.getElementById('acc-subjects').checked = false;
     renderSubjectAssignment({}); card.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 function hideUserForm() { document.getElementById('user-form-card').classList.add('hidden'); }
@@ -1581,8 +1601,8 @@ async function renderSubjectAssignment(selected) {
 document.getElementById('user-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('usr-id').value || genId(); 
-    let username = document.getElementById('usr-username').value.trim(); 
-    const password = document.getElementById('usr-password').value; 
+    let email = document.getElementById('usr-email').value.trim();
+     
     let role = document.getElementById('usr-role').value;
     
     const allUsers = await dbOp('readonly', 'users', 'getAll'); 
@@ -1594,39 +1614,39 @@ document.getElementById('user-form').addEventListener('submit', async (e) => {
         role = 'admin';
     }
 
-    const dup = allUsers.find(u => u.username === username && u.id !== id);
+    const dup = allUsers.find(u => u.email === email && u.id !== id);
     if(dup) { showToast('यो username पहिले नै प्रयोग भएको छ', 'error'); return; }
     
     const subjects = []; document.querySelectorAll('#subject-assignment-container input[type="checkbox"]:checked').forEach(cb => { subjects.push({grade: cb.dataset.grade, subjectId: cb.value, subjectName: cb.dataset.subname}); });
     const access = { dashboard: document.getElementById('acc-dashboard').checked, students: document.getElementById('acc-students').checked, assessment: document.getElementById('acc-assessment').checked, remedial: document.getElementById('acc-remedial').checked, reports: document.getElementById('acc-reports').checked, 'mark-ledger': document.getElementById('acc-mark-ledger').checked, subjects: document.getElementById('acc-subjects').checked };
-    const user = {id, fullname: document.getElementById('usr-fullname').value.trim(), username, role, subjects, access, createdAt: existing ? existing.createdAt : Date.now()};
+    const user = {id, fullname: document.getElementById('usr-fullname').value.trim(), email, role, subjects, access, createdAt: existing ? existing.createdAt : Date.now()};
     
-    if(password) { user.password = await hashPassword(password); } else { if(!existing) { showToast('पासवर्ड अनिवार्य छ', 'error'); return; } user.password = existing.password; }
+   
     
     await dbOp('readwrite', 'users', 'put', user); showToast('प्रयोगकर्ता सुरक्षित'); hideUserForm(); renderUsers();
 });
 async function renderUsers() {
-    const allUsers = await dbOp('readonly', 'users', 'getAll'); const users = allUsers.filter(u => u.username !== 'dev');
+    const allUsers = await dbOp('readonly', 'users', 'getAll'); const users = allUsers.filter(u => u.email !== 'dev');
     const tb = document.querySelector('#users-table tbody'); tb.innerHTML = '';
     users.forEach(u => {
         const roleBadge = u.role === 'admin' ? '<span class="badge badge-warning">👑 Admin</span>' : '<span class="badge badge-success">👨‍🏫 User</span>';
         const subCount = (u.subjects || []).length; const subInfo = subCount === 0 ? '<span class="text-muted">सबै</span>' : `${subCount} विषय`;
         let accessInfo = '<span class="text-muted">सबै</span>';
         if(u.role !== 'admin') { const acc = u.access || {}; const items = []; if(acc.students) items.push('विद्यार्थी'); if(acc.remedial) items.push('थप सहयोग'); if(acc.reports) items.push('प्रतिवेदन'); if(acc['mark-ledger']) items.push('लेजर'); if(acc.subjects) items.push('विषय'); accessInfo = items.length > 0 ? `<span style="font-size:0.7rem;">${items.join(', ')}</span>` : '<span class="text-muted" style="font-size:0.75rem;">मूल्याङ्कन मात्र</span>'; }
-        tb.innerHTML += `<tr><td><b>${u.fullname}</b></td><td style="font-size:0.8rem;">${u.username}</td><td>${roleBadge}</td><td style="font-size:0.75rem;">${subInfo}</td><td style="font-size:0.75rem;">${accessInfo}</td><td><button class="btn btn-outline btn-sm" onclick="editUser('${u.id}')">✏️</button> ${u.username !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="delUser('${u.id}')">🗑️</button>` : ''}</td></tr>`;
+        tb.innerHTML += `<tr><td><b>${u.fullname}</b></td><td style="font-size:0.8rem;">${u.email}</td><td>${roleBadge}</td><td style="font-size:0.75rem;">${subInfo}</td><td style="font-size:0.75rem;">${accessInfo}</td><td><button class="btn btn-outline btn-sm" onclick="editUser('${u.id}')">✏️</button> ${u.email !== 'admin' ? `<button class="btn btn-danger btn-sm" onclick="delUser('${u.id}')">🗑️</button>` : ''}</td></tr>`;
     });
 }
 async function editUser(id) {
     const users = await dbOp('readonly', 'users', 'getAll'); const u = users.find(x => x.id === id); if(!u) return;
     document.getElementById('user-form-card').classList.remove('hidden'); document.getElementById('user-form-title').textContent = 'प्रयोगकर्ता सम्पादन';
-    document.getElementById('usr-id').value = u.id; document.getElementById('usr-fullname').value = u.fullname; document.getElementById('usr-username').value = u.username; document.getElementById('usr-password').value = ''; document.getElementById('usr-password').required = false; document.getElementById('usr-role').value = u.role;
+    document.getElementById('usr-id').value = u.id; document.getElementById('usr-fullname').value = u.fullname; document.getElementById('usr-email').value = u.email; document.getElementById('usr-role').value = u.role;
     
     // 🔒 Admin Lock Logic: यदि मुख्य एडमिन हो भने Role र Username चलाउन नमिल्ने बनाउने
-    if (u.username === 'admin') {
-        document.getElementById('usr-username').disabled = true;
+    if (u.email === 'admin') {
+        document.getElementById('usr-email').disabled = true;
         document.getElementById('usr-role').disabled = true;
     } else {
-        document.getElementById('usr-username').disabled = false;
+        document.getElementById('usr-email').disabled = false;
         document.getElementById('usr-role').disabled = false;
     }
 
@@ -1640,7 +1660,7 @@ async function exportUsersToExcel() {
     try {
         const users = await dbOp('readonly', 'users', 'getAll'); if(users.length === 0) { showToast('कुनै प्रयोगकर्ता छैन', 'warning'); return; }
         const data = [['FullName', 'Username', 'Password', 'Role', 'Access_Students', 'Access_Remedial', 'Access_Reports', 'Access_MarkLedger', 'Access_Subjects', 'Subjects']];
-        users.forEach(u => { const acc = u.access || {}; const subStr = (u.subjects || []).map(s => `Grade${s.grade}:${s.subjectName}`).join('|'); data.push([u.fullname, u.username, '[hashed]', u.role, acc.students ? 'YES' : 'NO', acc.remedial ? 'YES' : 'NO', acc.reports ? 'YES' : 'NO', acc['mark-ledger'] ? 'YES' : 'NO', acc.subjects ? 'YES' : 'NO', subStr]); });
+        users.forEach(u => { const acc = u.access || {}; const subStr = (u.subjects || []).map(s => `Grade${s.grade}:${s.subjectName}`).join('|'); data.push([u.fullname, u.email, '[hashed]', u.role, acc.students ? 'YES' : 'NO', acc.remedial ? 'YES' : 'NO', acc.reports ? 'YES' : 'NO', acc['mark-ledger'] ? 'YES' : 'NO', acc.subjects ? 'YES' : 'NO', subStr]); });
         const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = [{wch: 20}, {wch: 15}, {wch: 12}, {wch: 10}, {wch: 16}, {wch: 16}, {wch: 15}, {wch: 18}, {wch: 16}, {wch: 50}]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Users'); XLSX.writeFile(wb, `users_${new Date().toISOString().split('T')[0]}.xlsx`); showToast(`${users.length} प्रयोगकर्ता निर्यात भयो`);
     } catch(e) { showToast('Export असफल: ' + e.message, 'error'); }
 }
@@ -1657,7 +1677,7 @@ document.getElementById('user-import-file').addEventListener('change', async fun
         for(let i = 1; i < rows.length; i++) {
             const r = rows[i]; const fullname = String(r[ni] || '').trim(); const username = String(r[ui] || '').trim(); const password = pi >= 0 ? String(r[pi] || '').trim() : 'user123'; const role = ri >= 0 ? String(r[ri] || '').trim().toLowerCase() : 'user';
             if(!fullname || !username) { skip++; continue; }
-            const existing = existingUsers.find(u => u.username === username);
+            const existing = existingUsers.find(u => u.email === username);
             const access = { dashboard: true, assessment: true, students: asi >= 0 ? String(r[asi] || '').toUpperCase() === 'YES' : false, remedial: ari >= 0 ? String(r[ari] || '').toUpperCase() === 'YES' : false, reports: arpi >= 0 ? String(r[arpi] || '').toUpperCase() === 'YES' : false, 'mark-ledger': amli >= 0 ? String(r[amli] || '').toUpperCase() === 'YES' : false, subjects: asubi >= 0 ? String(r[asubi] || '').toUpperCase() === 'YES' : false };
             const subjects = [];
             if(subi >= 0) {
@@ -1665,7 +1685,7 @@ document.getElementById('user-import-file').addEventListener('change', async fun
                 if(subStr) { subStr.split('|').forEach(part => { const match = part.trim().match(/^Grade(\d):(.+)$/i); if(match) { const grade = match[1]; const subName = match[2].trim(); const sub = allSubjects.find(s => s.grade === grade && s.name === subName); if(sub) subjects.push({grade, subjectId: sub.id, subjectName: sub.name}); } }); }
             }
             const user = { id: existing ? existing.id : genId(), fullname, username, role: ['admin', 'user'].includes(role) ? role : 'user', subjects, access, createdAt: existing ? existing.createdAt : Date.now() };
-            if(password && password !== '[hashed]') { user.password = await hashPassword(password); } else if(existing) { user.password = existing.password; update++; } else { user.password = await hashPassword('user123'); }
+if(existing) { update++; }
             await dbOp('readwrite', 'users', 'put', user); count++;
         }
         await renderUsers(); showToast(`✅ ${count} प्रयोगकर्ता Import (${update} update)`);
@@ -1681,57 +1701,14 @@ document.getElementById('filter-sub-grade').addEventListener('change', (e) => { 
 let devMode = false; // सुरुमा लक हुन्छ
 
 async function toggleDevMode() {
-    if(!devMode) {
-        // एडमिन बाहेक अरूले यो बटन छुन नपाउने
-        if(!currentUser || currentUser.role !== 'admin') {
-            showToast("तपाईंलाई यो अनुमति छैन!", "error");
-            return;
-        }
-
-        const pass = prompt("लक खोल्न Developer पासवर्ड (PIN) राख्नुहोस्:");
-        if(!pass) return; // Cancel गरेमा फर्किने
-
-        // हालेको पासवर्डलाई Hash मा बदल्ने
-        const hashedInput = await hashPassword(pass);
-        
-        // डाटाबेसबाट सबै युजर तान्ने
-        const allUsers = await dbOp('readonly', 'users', 'getAll');
-        
-        // 'dev' नामको युजर छ कि छैन खोज्ने
-        const devUser = allUsers.find(u => u.username === 'dev');
-
-        let isAuthorized = false;
-
-        if (devUser) {
-            // यदि 'dev' युजर छ भने, लक खोल्न 'dev' कै पासवर्ड अनिवार्य चाहिन्छ
-            if (hashedInput === devUser.password) {
-                isAuthorized = true;
-            }
-        } else {
-            // यदि 'dev' युजर बनिसकेको छैन भने, हालको 'admin' को पासवर्डले नै काम गर्छ
-            if (hashedInput === currentUser.password) {
-                isAuthorized = true;
-            }
-        }
-
-        if(isAuthorized) { 
-            devMode = true;
-            document.getElementById('dev-lock-btn').textContent = "🔓 अनलक";
-            document.getElementById('dev-lock-btn').classList.replace('btn-outline', 'btn-warning');
-            document.getElementById('dev-actions').style.display = "flex";
-            renderSubjects();
-            showToast("Developer Mode खुल्यो!", "success");
-        } else {
-            showToast("गलत पासवर्ड! लक खुलेन।", "error");
-        }
-    } else {
-        devMode = false;
-        document.getElementById('dev-lock-btn').textContent = "🔒 लक";
-        document.getElementById('dev-lock-btn').classList.replace('btn-warning', 'btn-outline');
-        document.getElementById('dev-actions').style.display = "none";
-        renderSubjects();
-        showToast("Developer Mode बन्द भयो", "info");
+    if(!currentUser || currentUser.email !== DEV_EMAIL) {
+        showToast("तपाईंलाई यो अनुमति छैन!", "error"); return;
     }
+    devMode = !devMode;
+    document.getElementById('dev-lock-btn').textContent = devMode ? "🔓 अनलक" : "🔒 लक";
+    document.getElementById('dev-actions').style.display = devMode ? "flex" : "none";
+    renderSubjects();
+    showToast(devMode ? "Developer Mode खुल्यो!" : "Developer Mode बन्द भयो", "info");
 }
 async function renderSubjects() {
     const con = document.getElementById('subjects-container'); con.innerHTML = '<p class="text-center text-muted">लोड हुँदैछ...</p>';
@@ -1780,7 +1757,7 @@ async function renderProfile() {
     document.getElementById('profile-display-name').textContent = currentUser.fullname;
     document.getElementById('profile-display-role').textContent = currentUser.role === 'admin' ? '👑 Admin' : '👨‍🏫 Teacher';
     document.getElementById('prof-fullname').textContent = currentUser.fullname;
-    document.getElementById('prof-username').textContent = currentUser.username;
+    document.getElementById('prof-email').textContent = currentUser.username;
     document.getElementById('prof-role').textContent = currentUser.role === 'admin' ? 'Admin (पूर्ण पहुँच)' : 'User (शिक्षक)';
     const created = currentUser.createdAt ? new Date(currentUser.createdAt).toLocaleDateString('en-GB') : 'अज्ञात';
     document.getElementById('prof-created').textContent = created;
@@ -1815,19 +1792,6 @@ document.getElementById('profile-edit-form').addEventListener('submit', async (e
     e.preventDefault(); const newName = document.getElementById('prof-edit-name').value.trim(); if(!newName) { showToast('नाम खाली हुन सक्दैन', 'error'); return; }
     const users = await dbOp('readonly', 'users', 'getAll'); const user = users.find(u => u.id === currentUser.id); if(!user) { showToast('प्रयोगकर्ता भेटिएन', 'error'); return; }
     user.fullname = newName; await dbOp('readwrite', 'users', 'put', user); currentUser = user; showToast('✅ नाम अपडेट भयो'); await renderProfile(); document.getElementById('sb-user-name').textContent = newName;
-});
-document.getElementById('pwd-new').addEventListener('input', (e) => {
-    const pwd = e.target.value; const bar = document.getElementById('pwd-strength-bar'); const hint = document.getElementById('pwd-hint'); bar.className = 'password-strength-bar';
-    if(pwd.length === 0) { bar.style.width = '0%'; hint.textContent = 'पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ'; hint.style.color = 'var(--text-muted)'; return; }
-    let score = 0; if(pwd.length >= 6) score++; if(pwd.length >= 8) score++; if(/[A-Z]/.test(pwd)) score++; if(/[0-9]/.test(pwd)) score++; if(/[^A-Za-z0-9]/.test(pwd)) score++;
-    if(score <= 2) { bar.classList.add('weak'); hint.textContent = '🔴 कमजोर'; hint.style.color = 'var(--danger)'; } else if(score <= 3) { bar.classList.add('medium'); hint.textContent = '🟡 मध्यम'; hint.style.color = 'var(--warning)'; } else { bar.classList.add('strong'); hint.textContent = '🟢 बलियो'; hint.style.color = 'var(--secondary)'; }
-});
-document.getElementById('password-change-form').addEventListener('submit', async (e) => {
-    e.preventDefault(); const currentPwd = document.getElementById('pwd-current').value; const newPwd = document.getElementById('pwd-new').value; const confirmPwd = document.getElementById('pwd-confirm').value;
-    if(newPwd.length < 6) { showToast('नयाँ पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ', 'error'); return; } if(newPwd !== confirmPwd) { showToast('नयाँ पासवर्डहरू मिलेनन्', 'error'); return; } if(currentPwd === newPwd) { showToast('नयाँ पासवर्ड फरक हुनुपर्छ', 'error'); return; }
-    const users = await dbOp('readonly', 'users', 'getAll'); const user = users.find(u => u.id === currentUser.id); if(!user) { showToast('प्रयोगकर्ता भेटिएन', 'error'); return; }
-    const currentHash = await hashPassword(currentPwd); if(user.password !== currentHash) { showToast('हालको पासवर्ड गलत छ', 'error'); return; }
-    user.password = await hashPassword(newPwd); await dbOp('readwrite', 'users', 'put', user); document.getElementById('password-change-form').reset(); document.getElementById('pwd-strength-bar').className = 'password-strength-bar'; document.getElementById('pwd-strength-bar').style.width = '0%'; document.getElementById('pwd-hint').textContent = 'पासवर्ड कम्तीमा ६ अक्षरको हुनुपर्छ'; document.getElementById('pwd-hint').style.color = 'var(--text-muted)'; showToast('✅ पासवर्ड परिवर्तन भयो');
 });
 
 // ============================================================
