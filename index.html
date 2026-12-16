@@ -1132,28 +1132,56 @@ function hasAccessTo(section) {
 }
 
 async function enterApp() {
-    if(!currentUser) return;
+    if (!currentUser) return;
     impersonating = false; originalAdmin = null;
-    document.getElementById('impersonate-banner').classList.remove('active'); document.body.classList.remove('impersonating');
-    document.getElementById('login-screen').style.display = 'none'; document.getElementById('app-container').classList.add('active');
+    document.getElementById('impersonate-banner').classList.remove('active');
+    document.body.classList.remove('impersonating');
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('app-container').classList.add('active');
     document.getElementById('sb-user-name').textContent = currentUser.fullname;
     document.getElementById('sb-user-role').textContent = currentUser.role === 'admin' ? '👑 Admin' : '👨‍🏫 Teacher';
-    if(currentUser.role === 'admin') { document.getElementById('admin-whatsapp-btn').style.display = 'flex'; } 
-    else { document.getElementById('admin-whatsapp-btn').style.display = 'none'; }
+
+    if (currentUser.role === 'admin') {
+        document.getElementById('admin-whatsapp-btn').style.display = 'flex';
+    } else {
+        document.getElementById('admin-whatsapp-btn').style.display = 'none';
+    }
+
     document.querySelectorAll('.nav-link').forEach(el => {
         const target = el.getAttribute('data-target');
-        if(currentUser.role === 'admin') { el.style.display = 'block'; } 
-        else {
-            if(target === 'users' || target === 'settings' || target === 'data-sync' || target === 'teacher-view') { el.style.display = 'none'; } 
-            else if(target === 'dashboard' || target === 'assessment' || target === 'profile') { el.style.display = 'block'; } 
-            else { el.style.display = hasAccessTo(target) ? 'block' : 'none'; }
+        if (currentUser.role === 'admin') {
+            el.style.display = 'block';
+        } else {
+            if (target === 'users' || target === 'settings' || target === 'data-sync' || target === 'teacher-view') {
+                el.style.display = 'none';
+            } else if (target === 'dashboard' || target === 'assessment' || target === 'profile') {
+                el.style.display = 'block';
+            } else {
+                el.style.display = hasAccessTo(target) ? 'block' : 'none';
+            }
         }
     });
-    document.querySelectorAll('.admin-only').forEach(el => { el.style.display = currentUser.role === 'admin' ? 'block' : 'none'; });
+
+    document.querySelectorAll('.admin-only').forEach(el => {
+        el.style.display = currentUser.role === 'admin' ? 'block' : 'none';
+    });
+
     document.getElementById('welcome-message').innerHTML = `स्वागत छ, <b>${currentUser.fullname}</b>!`;
-    try { await loadSettings(); await renderDashboard(); } catch(err) { console.error('❌ Error:', err); }
+
+    try {
+        await seedCurriculum();
+        await loadSettings();
+        await renderDashboard();
+    } catch (err) {
+        console.error('❌ Error:', err);
+    }
+
     const lastView = sessionStorage.getItem('lastView') || 'dashboard';
-    try { await navigateTo(lastView); } catch(err) { await navigateTo('dashboard'); }
+    try {
+        await navigateTo(lastView);
+    } catch (err) {
+        await navigateTo('dashboard');
+    }
 }
 
 // ============================================================
@@ -1854,26 +1882,36 @@ window.addEventListener('DOMContentLoaded', async () => {
     const overlay = document.getElementById('mobile-overlay'); if(overlay) overlay.addEventListener('click', closeSidebar);
     const searchTeacher = document.getElementById('search-teacher'); if(searchTeacher) searchTeacher.addEventListener('input', renderTeacherView);
     
-    try {
-        let waited = 0; while(!window.firebaseReady && waited < 10000) { await new Promise(r => setTimeout(r, 100)); waited += 100; }
-        if(!window.firebaseReady) { throw new Error('Firebase load हुन सकेन। Internet check गर्नुहोस्।'); }
-        
-        
-        await seedCurriculum();
-        
-        const savedId = sessionStorage.getItem('currentUserId');
-        if(savedId) {
-            const users = await dbOp('readonly', 'users', 'getAll'); const u = users.find(x => x.id === savedId);
-            if(u) { currentUser = u; await enterApp(); return; }
+        try {
+        let waited = 0;
+        while (!window.firebaseReady && waited < 10000) {
+            await new Promise(r => setTimeout(r, 100));
+            waited += 100;
         }
-        
+        if (!window.firebaseReady) {
+            throw new Error('Firebase load हुन सकेन। Internet check गर्नुहोस्।');
+        }
+
+        const savedId = sessionStorage.getItem('currentUserId');
+        const authUser = window.firebaseAuth?.currentUser;
+        if (savedId && authUser) {
+            const users = await dbOp('readonly', 'users', 'getAll');
+            const u = users.find(x => x.id === savedId);
+            if (u) {
+                currentUser = u;
+                await enterApp();
+                return;
+            }
+        }
+
         document.getElementById('login-screen').style.display = 'flex';
         document.getElementById('app-container').classList.remove('active');
-    } catch(e) {
+    } catch (e) {
         console.error('App init error:', e);
         document.getElementById('seed-overlay').classList.remove('active');
         document.body.innerHTML = `<div style="padding:2rem;text-align:center;"><h2 style="color:#ef4444;">प्रणाली सुरु गर्न समस्या भयो</h2><p style="color:#666;margin-top:1rem;">${e.message}</p><p style="color:#666;margin-top:1rem;">Internet connection check गरी page refresh गर्नुहोस्।</p></div>`;
     }
+
 });
 // ============================================================
 // PWA — Service Worker Registration
